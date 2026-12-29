@@ -7,7 +7,7 @@ import { resources } from './resources.js';
 import { batches, cleanLinks, BATCH_RESOURCES } from './batches.js';
 import { aiWriter } from './ai.js';
 import { apiGuide } from './guide.js';
-import { SETTINGS, TEMPLATES, HEROES, NOTIFICATIONS, DEFAULT_RECIPIENT, PROVIDERS, SLOTS, LINKHUB_SITES, LINKHUB_REPO, NETWORKS } from './defaults.js';
+import { SETTINGS, TEMPLATES, HEROES, POPUPS, NOTIFICATIONS, DEFAULT_RECIPIENT, PROVIDERS, SLOTS, LINKHUB_SITES, LINKHUB_REPO, NETWORKS } from './defaults.js';
 import { popupActive } from '../web/site/schedule.js';
 
 // Which section each setting belongs to. Anything else is for admins only.
@@ -21,9 +21,9 @@ export async function createApp(adapters) {
 
   // ---- First start --------------------------------------------------------------------------
   if (!(await store.get('settings', 'main'))) await store.insert('settings', { ...SETTINGS, adminUrl: ctx.adminUrl || '' });
-  if (!(await store.count('users'))) await store.insert('users', { username: 'admin', first: 'Site', last: 'Admin', email: DEFAULT_RECIPIENT, role: 'admin', sections: [], canGrant: false, pass: await ctx.hash(ctx.adminPassword || 'admin'), weakPassword: passwordStrength(ctx.adminPassword || 'admin').weak, defaultPassword: !ctx.adminPassword });
+  if (!(await store.count('users'))) await store.insert('users', { username: 'admin', first: 'Site', last: 'Admin', email: DEFAULT_RECIPIENT, role: 'admin', sections: [], canGrant: false, pass: await ctx.hash(ctx.adminPassword || 'admin'), weakPassword: passwordStrength(ctx.adminPassword || 'admin').weak, defaultPassword: (ctx.adminPassword || 'admin') === 'admin' });
   if (!(await store.count('templates'))) for (const t of TEMPLATES) await store.insert('templates', { ...t, html: '', enabled: true });
-  if (!(await store.get('settings', 'seeded'))) { await store.insert('settings', { id: 'seeded' }); for (const h of HEROES) await store.insert('heroes', h); }
+  if (!(await store.get('settings', 'seeded'))) { await store.insert('settings', { id: 'seeded' }); for (const h of HEROES) await store.insert('heroes', h); for (const p of POPUPS) await store.insert('popups', p); }
   let secret = await store.get('settings', 'secret'); if (!secret) secret = await store.insert('settings', { id: 'secret', value: randomToken(32) }); ctx.secret = secret.value;
   // Work that was under way when the server stopped: never sent twice, never left hanging.
   for (const s of await store.all('sends', { status: 'sending' })) await store.update('sends', s.id, { status: 'failed', error: 'The server restarted while this was being sent, so it may or may not have arrived.' });

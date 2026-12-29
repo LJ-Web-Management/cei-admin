@@ -48,6 +48,8 @@ export const TEMPLATES = [
 ];
 
 const hero = (name, o) => ({ name, enabled: true, when: 'any', from: '', to: '', timeFrom: '', timeTo: '', days: [], image: '', effect: 'none', overlay: 45, color: '#022350', color2: '#0c3a6e', headline: '', subhead: '', ...o });
+// Takes over from the newsletter popup that was built into the blog.
+export const POPUPS = [{ name: 'Newsletter sign-up', enabled: true, heading: 'Get new career articles by email', message: 'Career advice, salary updates, training tips and hiring insights from our blog, sent to your inbox.', image: '', imageAlt: '', buttonText: 'Sign up', buttonUrl: '', signup: true, signupTags: [], look: 'light', place: 'center', pages: ['blog'], paths: [], exclude: [], trigger: 'delay', delay: 1.2, scroll: 50, frequency: 'once', everyDays: 7, startsAt: '', endsAt: '', order: 0 }];
 export const HEROES = [
   hero('Christmas', { when: 'dates', from: '12-01', to: '12-26', effect: 'snow', color: '#0b3b2e', color2: '#5c1220' }),
   hero('New Year', { when: 'dates', from: '12-27', to: '01-02', effect: 'snow', color: '#1a1440', color2: '#022350' }),
