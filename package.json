@@ -1,0 +1,16 @@
+{
+  "name": "cei-admin",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Admin panel for cei.ictraining.us",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "test": "node --test test/*.test.js",
+    "demo:build": "node scripts/build-demo.mjs",
+    "demo": "node scripts/build-demo.mjs && node scripts/serve-demo.mjs",
+    "studio:sync": "node scripts/sync-studio.mjs"
+  }
+}
