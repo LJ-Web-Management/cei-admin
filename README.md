@@ -8,10 +8,14 @@ The admin panel for [cei.ictraining.us](https://cei.ictraining.us): sales, popup
 
 ## Run it here
 
-Needs Node 22.13 or newer.
+Needs [Node](https://nodejs.org) 22.13 or newer. Download the code first, then start it from inside its folder:
 
 ```bash
-npm ci && npm start
+git clone https://github.com/LJ-Web-Management/cei-admin.git
+```
+
+```bash
+cd cei-admin && npm ci && npm start
 ```
 
 Open http://localhost:8080 and sign in with `admin` / `admin`. `npm test` runs the tests and `npm run demo` serves the demo.
