@@ -1,0 +1,47 @@
+# Putting the panel on AWS
+
+One EC2 server is enough. The database is a file on its disk, so run one copy only.
+
+1. **Start a server.** Ubuntu 24.04, `t3.small` (2 GB memory) or larger, 20 GB disk. Allow ports 80 and 443 from anywhere, and 22 only from your own address. Give it an Elastic IP.
+2. **Point the name at it.** Add a DNS record of type A, such as `admin.ictraining.us`, with the Elastic IP.
+3. **Install Docker and get the code.**
+
+   ```bash
+   sudo apt-get update && sudo apt-get install -y docker.io docker-compose-v2 git
+   ```
+
+   ```bash
+   git clone https://github.com/LJ-Web-Management/cei-admin.git && cd cei-admin
+   ```
+
+4. **Add the Course Studio.** This repository is public and the studio is private, so its code isn't here. On a computer that can open the private repository, clone `cei-course-generator` and copy its `src`, `dist` and `package.json` into a folder named `studio` inside `cei-admin` on the server. Without it, everything except the course builder works.
+5. **Fill in the settings.** Copy `.env.example` to `.env`, then set the domain, a `MASTER_KEY` and a first password.
+
+   ```bash
+   cp .env.example .env && sed -i "s/^MASTER_KEY=$/MASTER_KEY=$(openssl rand -hex 32)/" .env
+   ```
+
+   Save a copy of `MASTER_KEY` somewhere safe. A backup is no use without it.
+6. **Start it.** The certificate is made automatically.
+
+   ```bash
+   sudo docker compose up -d --build
+   ```
+
+7. **Sign in** at `https://admin.ictraining.us`. If you kept `admin` / `admin`, change the password now.
+8. **Connect the services**: add keys in API keys, add addresses in Sending emails and press “Send a test” on each. New email accounts at Amazon SES start in a sandbox that only reaches addresses you’ve verified, so ask AWS to lift it.
+9. **Connect the website**: set `ADMIN_API` to `https://admin.ictraining.us` where cei.ictraining.us is built.
+
+## Updating
+
+```bash
+git pull && sudo docker compose up -d --build
+```
+
+## Backing up
+
+Turn on daily EBS snapshots for the disk, in AWS Backup or Data Lifecycle Manager. To copy the data by hand, stop the panel first so that the file is complete:
+
+```bash
+sudo docker compose stop admin && sudo docker compose cp admin:/data ./backup-data && sudo docker compose start admin
+```

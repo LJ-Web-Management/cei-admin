@@ -1,0 +1,21 @@
+services:
+  admin:
+    build: .
+    restart: unless-stopped
+    shm_size: 1gb
+    environment:
+      ADMIN_URL: https://${ADMIN_DOMAIN:?Put ADMIN_DOMAIN in .env}
+      MASTER_KEY: ${MASTER_KEY:?Put MASTER_KEY in .env}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin}
+      TRUST_PROXY: "1"
+    volumes: [data:/data]
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      ADMIN_DOMAIN: ${ADMIN_DOMAIN}
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "caddy:/data"]
+volumes:
+  data:
+  caddy:

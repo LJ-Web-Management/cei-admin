@@ -3,7 +3,7 @@ import { fail, HttpError, newId, randomToken, sha256, hmac, sameText, oneLine, t
 import { SECTIONS, ROLES, can, need, canGrant, sectionsOf, passwordStrength, botSections } from './permissions.js';
 import { renderEmail, contactVars, messageToHtml, wrapEmail } from './render.js';
 import { mailing, LISTS } from './mailing.js';
-import { resources, mapRow } from './resources.js';
+import { resources } from './resources.js';
 import { batches, cleanLinks, BATCH_RESOURCES } from './batches.js';
 import { aiWriter } from './ai.js';
 import { apiGuide } from './guide.js';
@@ -38,7 +38,7 @@ export async function createApp(adapters) {
   const siteFile = (f) => LINKHUB_SITES.find((s) => s.file === f)?.file || fail(404, 'No such Linkhub page.');
   const linkhub = {
     async read(file) { return ctx.github.read({ token: await githubKey(), repo: LINKHUB_REPO, path: siteFile(file) }); },
-    async write(file, data, sha, note, actor) { return ctx.github.write({ token: await githubKey(), repo: LINKHUB_REPO, path: siteFile(file), data: cleanLinks(data), sha, message: `${oneLine(note, 200) || 'Update links'}\n\nEdited by ${actor.username} in the CEI admin panel.` }); }
+    async write(file, data, sha, note, actor) { try { return await ctx.github.write({ token: await githubKey(), repo: LINKHUB_REPO, path: siteFile(file), data: cleanLinks(data), sha, message: `${oneLine(note, 200) || 'Update links'}\n\nEdited by ${actor.username} in the CEI admin panel.` }); } catch (e) { if (e.conflict) fail(409, e.message, { conflict: true }); throw e; } }
   };
 
   async function saveSettings(patch, actor) {

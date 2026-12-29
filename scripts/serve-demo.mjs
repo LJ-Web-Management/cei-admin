@@ -1,0 +1,4 @@
+// Serves dist-demo/ under a subfolder, the way GitHub Pages does.
+import { createServer } from 'node:http'; import { readFile } from 'node:fs/promises'; import { extname, normalize } from 'node:path';
+const T = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' }, port = Number(process.env.PORT || 4173), root = new URL('../dist-demo', import.meta.url).pathname;
+createServer(async (q, r) => { let p = normalize(new URL(q.url, 'http://x').pathname); if (!p.startsWith('/cei-admin')) return r.writeHead(302, { location: '/cei-admin/' }).end(); p = p.slice(10) || '/'; if (p.endsWith('/')) p += 'index.html'; try { const b = await readFile(root + p); r.writeHead(200, { 'content-type': T[extname(p)] || 'application/octet-stream' }).end(b); } catch { r.writeHead(404).end(); } }).listen(port, () => console.log(`http://localhost:${port}/cei-admin/`));
