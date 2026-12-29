@@ -4,13 +4,21 @@
   "private": true,
   "type": "module",
   "description": "Admin panel for cei.ictraining.us",
-  "engines": { "node": ">=22.13" },
+  "engines": {
+    "node": ">=22.13"
+  },
   "scripts": {
     "start": "node server/index.js",
     "dev": "node --watch server/index.js",
-    "test": "node --test test/*.test.js",
+    "test": "node --test test/*.test.js && TEST_STORE=sqlite node --test test/app.test.js",
     "demo:build": "node scripts/build-demo.mjs",
     "demo": "node scripts/build-demo.mjs && node scripts/serve-demo.mjs",
     "studio:sync": "node scripts/sync-studio.mjs"
+  },
+  "dependencies": {
+    "imapflow": "^2.15.3",
+    "mailparser": "^3.15.17",
+    "nodemailer": "^11.4.1",
+    "playwright-core": "^1.66.1"
   }
 }

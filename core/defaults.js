@@ -82,6 +82,7 @@ export const PROVIDERS = {
   google_tts: { name: 'Google Text-to-Speech', group: 'course', secret: 'API key' },
   gemini: { name: 'Google Gemini', group: 'course', secret: 'API key' },
   recraft: { name: 'Recraft', group: 'course', secret: 'API key' },
-  xai: { name: 'xAI (Grok video)', group: 'course', secret: 'API key' }
+  xai: { name: 'xAI (Grok video)', group: 'course', secret: 'API key' },
+  lms: { name: 'LMS upload', group: 'course', secret: 'API token', config: { url: 'Upload address (https://)', name: 'Name shown in the course builder' } }
 };
 export const MAX_AI_KEYS = 3;

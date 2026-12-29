@@ -2,7 +2,7 @@ import { createApp } from '../core/app.js';
 import { memoryStore } from '../core/memory-store.js';
 export async function setup(over = {}) {
   let t = new Date('2026-12-01T17:00:00Z'); const sent = [], deferred = [];
-  const store = over.store || memoryStore(), gh = {};
+  const store = over.store || (process.env.TEST_STORE === 'sqlite' ? (await import('../server/db.js')).openStore(':memory:') : memoryStore()), gh = {};
   const app = await createApp({
     store, now: () => new Date(t), adminUrl: 'https://admin.test', hash: async (p) => 'h:' + p, verify: async (p, h) => h === 'h:' + p, defer: (fn) => deferred.push(fn),
     vault: { seal: async (s) => 'enc:' + btoa(s), open: async (s) => atob(s.slice(4)) },

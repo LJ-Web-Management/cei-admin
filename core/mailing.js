@@ -4,7 +4,7 @@ import { renderEmail, contactVars, htmlToText } from './render.js';
 import { DEFAULT_RECIPIENT, NOTIFICATIONS } from './defaults.js';
 
 export const LISTS = { newsletter: 'Newsletter', cold: 'Cold emailing' };
-const KEY_COOL = { rate: 15, temp: 5, quota: 360 }; // minutes before a key that failed is tried again; a refused key waits for a person
+const KEY_COOL = { rate: 15, temp: 5, quota: 360, rejected: 30 }; // minutes before a key that failed is tried again; a refused key waits for a person
 
 export function mailing(ctx) {
   const { store } = ctx;
@@ -43,7 +43,7 @@ export function mailing(ctx) {
         if (key.status === 'failing') await store.update('keys', id, { status: 'ok', lastError: '', retryAt: null });
         await store.update('keys', id, { lastUsed: iso() });
         if (sender.problem) await store.update('senders', sender.id, { problem: '' });
-        return { id: r?.id || '' };
+        return { id: r?.id || '', messageId: r?.messageId };
       } catch (e) {
         last = e;
         // Only this message is at fault, or it may already be on its way: another key must not send it again.
@@ -201,7 +201,7 @@ export function mailing(ctx) {
     const msg = await buildMessage(send, contact, content, sender, prev, st);
     // Marked before the request goes out: after a crash a message is reported as uncertain, never sent twice.
     await store.update('sends', send.id, { status: 'sending', senderId: sender.id, messageId: msg.messageId, subject: msg.subject });
-    try { const r = await sendVia(sender, msg); await store.update('sends', send.id, { status: 'sent', sentAt: iso(), providerId: r.id, error: '' }); }
+    try { const r = await sendVia(sender, msg); await store.update('sends', send.id, { status: 'sent', sentAt: iso(), providerId: r.id, error: '', ...(r.messageId ? { messageId: r.messageId } : {}) }); }
     catch (e) {
       if (e.kind === 'nokey') { await store.update('sends', send.id, { status: 'queued', due: new Date(+now() + 15 * 6e4).toISOString(), error: oneLine(e.message, 300) }); return false; }
       await store.update('sends', send.id, { status: 'failed', error: oneLine(e.message, 300) });
