@@ -86,7 +86,6 @@ export const PROVIDERS = {
   imap: { name: 'IMAP inbox password', group: 'inbox', secret: 'Password or app password' },
   github: { name: 'GitHub token', group: 'github', secret: 'Fine-grained token' },
   stripe: { name: 'Stripe restricted key (optional)', group: 'payments', secret: 'Restricted key, read access to PaymentIntents' },
-  google_search: { name: 'Google Search Console', group: 'search', secret: 'Service account key, the whole JSON file' },
   google_tts: { name: 'Google Text-to-Speech', group: 'course', secret: 'API key' },
   gemini: { name: 'Google Gemini', group: 'course', secret: 'API key' },
   recraft: { name: 'Recraft', group: 'course', secret: 'API key' },

@@ -8,7 +8,7 @@ import { batches, cleanLinks, BATCH_RESOURCES } from './batches.js';
 import { aiWriter } from './ai.js';
 import { apiGuide } from './guide.js';
 import { DISCOUNT_LINE, SETTINGS, STRIPE_PUBLIC_KEY, TEMPLATES, HEROES, POPUPS, NOTIFICATIONS, DEFAULT_RECIPIENT, PROVIDERS, SLOTS, LINKHUB_SITES, LINKHUB_REPO, NETWORKS } from './defaults.js';
-import { readLinks, readCitations } from './search.js';
+import { RANGES, readLinks, readCitations } from './search.js';
 import { popupActive } from '../web/site/schedule.js';
 
 // Which section each setting belongs to. Anything else is for admins only.
@@ -378,6 +378,7 @@ export async function createApp(adapters) {
       if ((m = path.match(/^\/l\/([\w-]+)$/))) return await unsubPage(req, req.query.t, await store.one('unsublinks', { slug: m[1] }) || { slug: m[1] });
       if ((m = path.match(/^\/d\/([\w-]+)\/([^/]+)$/))) { const name = decodeURIComponent(m[2]), ok = Number(req.query.e) > +ctx.now() && sameText(req.query.s, await hmac(ctx.secret, `${m[1]}/${name}/${req.query.e}`)); if (!ok) return page('Link expired', '<h1>This download link has expired</h1><p>Open Course builder in the admin panel to get a new one.</p>', 403); return { status: 200, file: { job: m[1], name } }; }
       if ((m = path.match(/^\/hooks\/email\/(\w+)\/([\w-]+)$/))) { if (!sameText(m[2], await hmac(ctx.secret, 'hook:' + m[1]))) fail(404, 'Not found.'); await emailEvents(m[1], req.body); return { status: 200, body: { ok: true } }; }
+      if (path === '/hooks/search' && method === 'POST') { if (!(await ctx.searchSender?.verify(req.bearer))) fail(401, 'Only the Search Console dashboard can send this.'); return { status: 200, body: await saveSearch(req.body) }; }
       if (path === '/api/v1/login' && method === 'POST') return await login(req);
       if (!path.startsWith('/api/v1/')) fail(404, 'Not found.');
       const user = await userFor(req); if (!user) fail(401, 'Sign in first.');
@@ -403,29 +404,19 @@ export async function createApp(adapters) {
   }
   on('GET /hooks', async (q) => { need(q.user, 'emails'); const base = (await ctx.settings()).adminUrl; return Promise.all(['resend', 'sendgrid', 'postmark', 'mailgun'].map(async (p) => ({ provider: PROVIDERS[p].name, url: `${base}/hooks/email/${p}/${await hmac(ctx.secret, 'hook:' + p)}` }))); });
 
-  // ---- Search Console, once a day --------------------------------------------------------------------------
-  // The data stays as it was when a sync fails, so a bad day at Google never empties the page.
-  let syncing = null;
-  const searchKey = async () => (await store.all('keys', { provider: 'google_search' })).filter((k) => k.status !== 'off').sort((a, b) => a.priority - b.priority)[0];
-  const put = async (id, d) => (await store.get('search', id) ? store.update('search', id, d) : store.insert('search', { id, ...d }));
-  const nextSync = () => { const t = ctx.now(), d = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate(), 9, 40)); return +d > +t ? +d : +d + 864e5; }; // after Search Console's own nightly update
-  function syncSearch() {
-    return syncing ||= (async () => {
-      const k = await searchKey(); if (!k || !ctx.search) return;
-      try {
-        const data = await ctx.search.collect({ secret: await ctx.vault.open(k.secret), host: new URL((await ctx.settings()).siteUrl).hostname, today: ctx.now().toISOString().slice(0, 10) }), at = ctx.now().toISOString();
-        await put('data', { at, data }); await put('state', { at, error: '', nextAt: nextSync(), keyId: k.id, keyAt: k.rotatedAt }); await store.update('keys', k.id, { status: 'ok', lastError: '', lastUsed: at });
-      } catch (e) {
-        await put('state', { error: oneLine(e.message, 500), nextAt: +ctx.now() + 36e5, keyId: k.id, keyAt: k.rotatedAt }); if (e.kind === 'auth') await store.update('keys', k.id, { status: 'failing', lastError: oneLine(e.message, 300) });
-      }
-    })().finally(() => { syncing = null; });
+  // ---- Search Console ---------------------------------------------------------------------------------------
+  // The Search Console dashboard collects the data with its own Google account and sends it here after each daily sync.
+  const searchSite = async () => new URL((await ctx.settings()).siteUrl).hostname;
+  const isRows = (a) => Array.isArray(a) && a.every((r) => Array.isArray(r) && typeof r[0] === 'string' && r.slice(1).every(Number.isFinite));
+  async function saveSearch(data) {
+    const site = await searchSite(); if (data?.host !== site) fail(422, `This panel only takes data for ${site}.`);
+    if (!/^\d{4}-\d\d-\d\d$/.test(data.endDate) || !data.siteUrl || !isRows(data.daily) || !RANGES.every(([r]) => ['q', 'p', 'c', 'd'].every((k) => isRows(data.ranges?.[r]?.[k])))) fail(422, 'The data is not complete, so the last good data stays.');
+    const row = { at: ctx.now().toISOString(), data }; if (await store.get('search', 'data')) await store.update('search', 'data', row); else await store.insert('search', { id: 'data', ...row }); return { ok: true };
   }
-  async function searchDue() { if (syncing || !ctx.search) return false; const k = await searchKey(); if (!k) return false; const s = await store.get('search', 'state'); return !s || s.nextAt <= +ctx.now() || s.keyId !== k.id || s.keyAt !== k.rotatedAt; } // a new key is tried at once
   on('GET /search', async (q) => {
-    need(q.user, 'search'); if (await searchDue()) ctx.defer(syncSearch); const s = await store.get('search', 'state'), d = await store.get('search', 'data'), file = async (id) => { const f = await store.get('search', id); return f && { at: f.created, ...f.data }; };
-    return { connected: !!(await searchKey()), syncing: !!syncing || await searchDue(), at: d?.at || '', error: s?.error || '', site: new URL((await ctx.settings()).siteUrl).hostname, ...(d && q.query.have === d.at ? { same: true } : { data: d?.data || null }), links: await file('links'), citations: await file('citations') };
+    need(q.user, 'search'); const d = await store.get('search', 'data'), file = async (id) => { const f = await store.get('search', id); return f && { at: f.created, ...f.data }; };
+    return { at: d?.at || '', late: !!d && +ctx.now() - Date.parse(d.at) > 2 * 864e5, site: await searchSite(), data: d?.data || null, links: await file('links'), citations: await file('citations') };
   }, { bot: true });
-  on('POST /search/sync', async (q) => { need(q.user, 'search'); if (!(await searchKey())) fail(422, 'Add a Google Search Console key in API keys first.'); limit('search-sync', 6, 60); ctx.defer(syncSearch); return { syncing: true }; });
   // The two things Google and Bing only give as a file: who links to the site, and how often Copilot cites it.
   on('POST /search/files/:kind', async (q, { kind }) => {
     need(q.user, 'search'); const tables = (Array.isArray(q.body?.tables) ? q.body.tables : []).slice(0, 20).map((t) => (Array.isArray(t) ? t : []).slice(0, 100000).filter(Array.isArray).map((r) => r.slice(0, 20).map((c) => oneLine(c, 500)))); let data;
@@ -437,7 +428,7 @@ export async function createApp(adapters) {
   let ticking = false;
   async function tick() {
     if (ticking) return; ticking = true;
-    try { await mail.flushOutbox(); await mail.pump(); await verifySales(); for (const s of await store.all('sessions', { expires: { lt: +ctx.now() } })) await store.remove('sessions', s.id); ctx.defer(() => runCourses()); if (await searchDue()) ctx.defer(syncSearch); } finally { ticking = false; }
+    try { await mail.flushOutbox(); await mail.pump(); await verifySales(); for (const s of await store.all('sessions', { expires: { lt: +ctx.now() } })) await store.remove('sessions', s.id); ctx.defer(() => runCourses()); } finally { ticking = false; }
   }
-  return { handle, tick, mail, res, ctx, userFor, settings: ctx.settings, stopCourse: () => running?.stop.abort() };
+  return { handle, tick, saveSearch, mail, res, ctx, userFor, settings: ctx.settings, stopCourse: () => running?.stop.abort() };
 }

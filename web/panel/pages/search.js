@@ -3,7 +3,7 @@ import { api, el, fill, head, btn, card, chip, when, act, toast, plural, tabs, t
 import { line } from '../chart.js';
 import { glide } from '../motion.js';
 import { makeCsv, readTables } from '../xlsx.js';
-import { can, onLeave } from '../app.js';
+import { onLeave } from '../app.js';
 import { RANGES, PREV_RANGES, period, stats, aiStats, change, series, items, nearTop, rising, pathOf, sources, aiSources, assistants, aiPages, health, ideas, brief, advice, aiAdvice } from '../../core/search.js';
 
 const TABS = [['', 'Overview'], ['keywords', 'Keywords'], ['pages', 'Pages'], ['ideas', 'Blog ideas'], ['ai', 'AI'], ['seo', 'SEO'], ['backlinks', 'Backlinks'], ['sitemaps', 'Sitemaps']];
@@ -23,23 +23,16 @@ const share = (rows, unit) => { const all = rows.reduce((n, r) => n + r[1], 0); 
 const more = (all, redraw) => all.length > view.limit && el('div', { class: 'pager' }, el('span', `${n0(view.limit)} of ${n0(all.length)}`), btn('Show more', () => { view.limit += 50; redraw(); }, { small: true }));
 
 export default async function search(page, [tab = '']) {
-  let timer, gone = false; onLeave(() => { gone = true; clearTimeout(timer); }); view.limit = 50;
-  const load = async () => { const r = await api.get(`/search${got?.data ? `?have=${encodeURIComponent(got.at)}` : ''}`); if (r.same) r.data = got.data; got = r; return r; }, body = el('div');
-  const watch = () => { clearTimeout(timer); timer = setTimeout(async () => { try { const was = got.at; await load(); if (gone) return; if (got.syncing) watch(); else { if (got.at !== was) toast('Search Console data updated.'); draw(); } } catch { if (!gone) watch(); } }, 4000); };
-  const sync = act(async () => { await api.post('/search/sync'); await load(); draw(); watch(); });
+  let gone = false; onLeave(() => { gone = true; }); view.limit = 50;
+  const load = async () => (got = await api.get('/search')), body = el('div');
   const draw = () => {
     const d = got.data, w = d && period(d.endDate, view.days), lead = d ? `${got.site} in Google, up to ${day(d.endDate)}. Updated ${when(got.at)}.` : `How people find ${got.site} on Google and in AI answers.`;
-    const y = scrollY; fill(page, head('Search Console', lead, d && el('a', { class: 'btn', href: console_(d, 'performance/search-analytics'), target: '_blank', rel: 'noopener' }, 'Open in Google'), got.connected && btn(got.syncing ? 'Updating…' : 'Update now', sync, { disabled: got.syncing })),
-      got.error && el('div', { class: 'alert' }, el('span', el('b', 'The last update didn’t work. '), got.error, d ? ' The numbers below are from the update before.' : ''), can('apikeys') && el('a', { href: '#/apikeys' }, 'Open API keys')),
-      !d ? (got.syncing ? el('div', { class: 'card' }, el('h2', 'Getting the data from Google'), el('p', { class: 'hint' }, 'The first update takes a minute or two. This page fills in by itself.')) : got.connected ? null : connect()) : [tabs(TABS, tab, 'search'), body]);
+    const y = scrollY; fill(page, head('Search Console', lead, d && el('a', { class: 'btn', href: console_(d, 'performance/search-analytics'), target: '_blank', rel: 'noopener' }, 'Open in Google')),
+      got.late && el('div', { class: 'alert' }, el('span', el('b', 'These numbers are out of date. '), 'The Search Console dashboard sends new ones every day, but the last arrived ', when(got.at), '. Check its last sync on GitHub.')),
+      d ? [tabs(TABS, tab, 'search'), body] : card('Waiting for the first numbers', el('p', { class: 'hint' }, `The Search Console dashboard sends the numbers for ${got.site} after its daily sync. There’s nothing to set up here.`)));
     if (d) (VIEWS[tab] || VIEWS[''])(body, d, w, draw, load); scrollTo(0, y);
   };
-  await load(); if (gone) return; draw(); if (got.syncing) watch();
-}
-function connect() {
-  return card('Connect Google Search Console', el('ol', { class: 'steps' },
-    el('li', 'Get the Google service account key, a JSON file. The Search Console dashboard already uses one, and the same key works here.'), el('li', `If it’s a new account, open Search Console, then Settings, then Users and permissions, and add its email for ${got.site} or for its whole domain. “Restricted” is enough.`), el('li', 'In API keys, choose Add under Google Search Console and paste everything in the file.')),
-  el('p', { class: 'hint' }, 'The data arrives a minute or two later, then updates itself every day.'), can('apikeys') ? el('a', { class: 'btn primary', href: '#/apikeys' }, 'Open API keys') : el('p', 'Ask someone who can open API keys to add it.'));
+  await load(); if (!gone) draw();
 }
 const ranges = (redraw) => seg('days', RANGES, view.days, (v) => { view.days = v; view.limit = 50; redraw(); }, 'Period');
 const metric = (label, value, note, on) => el(on ? 'button' : 'div', { class: 'tile', ...(on ? { type: 'button', 'aria-pressed': String(on.on), onclick: on.pick } : {}) }, el('span', label), el('strong', value), note && el('small', note));

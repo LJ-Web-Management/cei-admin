@@ -1,5 +1,5 @@
 // What the Search Console page works out from the synced data. Clicks and impressions add up, click rate is
-// clicks / impressions, and position is weighted by impressions. server/search.js collects the data.
+// clicks / impressions, and position is weighted by impressions. The Search Console dashboard collects the data (scripts/send-to-panel.mjs there).
 export const RANGES = [[7, '7 days'], [28, '28 days'], [90, '3 months'], [180, '6 months'], [365, '12 months'], [480, '16 months']];
 export const PREV_RANGES = [7, 28, 90]; // these also have the period before, for changes per keyword and page
 export const HISTORY_DAYS = 486; // Search Console keeps about 16 months

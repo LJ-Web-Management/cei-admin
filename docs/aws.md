@@ -36,12 +36,11 @@ One EC2 server is enough. The database is a file on its disk, so run one copy on
 
 ## Search Console
 
-The Search Console page shows Google's numbers for cei.ictraining.us only, and updates itself every day.
+There's nothing to set up on the server. The Search Console dashboard (`gsc-dashboard`) collects the numbers for cei.ictraining.us with its own Google service account, and sends them to the panel after each daily sync. The Google key never leaves the dashboard.
 
-1. In **API keys**, press **Add** under Google Search Console and paste the whole JSON key file of the Google service account. The key the Search Console dashboard uses works, and so does its whole `GSC_ACCOUNTS` value.
-2. Open **Search Console** in the panel. The first update takes a minute or two.
-
-The account needs access in Search Console to `cei.ictraining.us` or to the whole `ictraining.us` domain. With the domain, only pages on cei.ictraining.us are counted. For visits from ChatGPT and other assistants, it also needs to be a Viewer in Google Analytics.
+- **Update now:** in `gsc-dashboard`, open Actions → Sync Search Console data → Run workflow.
+- **Nothing arrives:** open the last run there and read the step “Send CEI data to the admin panel”.
+- Only that repository's `main` branch is let in. GitHub signs each run, so there's no password to keep.
 
 ## Updating
 

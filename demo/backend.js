@@ -19,10 +19,9 @@ async function boot() {
     ai: { complete: async ({ kind }) => { await wait(900); return { subject: kind === 'newsletter' ? 'Find work you’ll like, {{first_name}}' : kind === 'cold' ? 'Quick question about new hires' : '', message: DRAFTS[kind] }; } },
     files: { saveImage: async (type, data) => `data:${type};base64,${data}` },
     github: { read: async ({ path }) => { const r = await store.get('demo_links', path); return { sha: r?.sha || 'first', data: r?.data || LINKS[path] }; }, write: async ({ path, data }) => { const sha = randomToken(6); if (await store.get('demo_links', path)) await store.update('demo_links', path, { sha, data }); else await store.insert('demo_links', { id: path, sha, data }); return { sha }; } },
-    search: { collect: async ({ today }) => { await wait(1500); return demoSearch(today); } },
     courses: { generate: async (job, { signal, progress }) => { for (const [s, p] of [['Reading the page and writing the outline', 8], ['Writing slides (5 modules)', 30], ['Creating images and checking the content', 55], ['Narrating (60%)', 80], ['Saving the files', 96]]) { await progress(s, p); for (let i = 0; i < 6; i++) { if (signal.aborted) throw new Error('Stopped'); await wait(400); } } const n = job.name.toLowerCase().replace(/[^a-z0-9]+/g, '-'); return [{ kind: 'SCORM package', name: `${n}-scorm12.zip`, type: 'application/zip', size: 18400000 }, { kind: 'JSON (no media)', name: `${n}-course.json`, type: 'application/json', size: 88000 }]; } }
   });
-  if (!old) await seed(app, store);
+  if (!old) await seed(app, store); await app.saveSearch(demoSearch(new Date().toISOString().slice(0, 10)));
   setInterval(() => live(store).catch(console.error), 4000);
 }
 // Makes a running campaign feel alive: some people open, click, answer or buy.
