@@ -1,6 +1,6 @@
 # CEI Admin
 
-The admin panel for [cei.ictraining.us](https://cei.ictraining.us): sales, Search Console, popups, homepage hero, newsletter, cold email, contact messages, templates, sending addresses, notifications, API keys, users, course builder, Linkhub, and changes sent by AI.
+The admin panel for [cei.ictraining.us](https://cei.ictraining.us): sales, Search Console, Google Analytics, popups, homepage hero, newsletter, cold email, contact messages, templates, sending addresses, notifications, API keys, users, course builder, Linkhub, and changes sent by AI.
 
 - **Try it:** [live demo](https://lj-web-management.github.io/cei-admin/), sign in with `admin` / `admin`. It runs in your browser with made-up data.
 - **Put it online:** [docs/aws.md](docs/aws.md)

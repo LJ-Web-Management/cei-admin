@@ -9,6 +9,7 @@ import { aiWriter } from './ai.js';
 import { apiGuide } from './guide.js';
 import { DISCOUNT_LINE, SETTINGS, STRIPE_PUBLIC_KEY, TEMPLATES, HEROES, POPUPS, NOTIFICATIONS, DEFAULT_RECIPIENT, PROVIDERS, SLOTS, LINKHUB_SITES, LINKHUB_REPO, NETWORKS } from './defaults.js';
 import { RANGES, readLinks, readCitations } from './search.js';
+import { complete } from './analytics.js';
 import { popupActive } from '../web/site/schedule.js';
 
 // Which section each setting belongs to. Anything else is for admins only.
@@ -411,12 +412,15 @@ export async function createApp(adapters) {
   async function saveSearch(data) {
     const site = await searchSite(); if (data?.host !== site) fail(422, `This panel only takes data for ${site}.`);
     if (!/^\d{4}-\d\d-\d\d$/.test(data.endDate) || !data.siteUrl || !isRows(data.daily) || !RANGES.every(([r]) => ['q', 'p', 'c', 'd'].every((k) => isRows(data.ranges?.[r]?.[k])))) fail(422, 'The data is not complete, so the last good data stays.');
+    // Google Analytics comes along. If it's missing or broken this time, the last good numbers stay.
+    if (!complete(data.ga)) data = { ...data, ga: (await store.get('search', 'data'))?.data.ga || null }; else data = { ...data, ga: { at: ctx.now().toISOString(), ...data.ga } };
     const row = { at: ctx.now().toISOString(), data }; if (await store.get('search', 'data')) await store.update('search', 'data', row); else await store.insert('search', { id: 'data', ...row }); return { ok: true };
   }
   on('GET /search', async (q) => {
     need(q.user, 'search'); const d = await store.get('search', 'data'), file = async (id) => { const f = await store.get('search', id); return f && { at: f.created, ...f.data }; };
-    return { at: d?.at || '', late: !!d && +ctx.now() - Date.parse(d.at) > 2 * 864e5, site: await searchSite(), data: d?.data || null, links: await file('links'), citations: await file('citations') };
+    return { at: d?.at || '', late: !!d && +ctx.now() - Date.parse(d.at) > 2 * 864e5, site: await searchSite(), data: d ? { ...d.data, ga: undefined } : null, links: await file('links'), citations: await file('citations') };
   }, { bot: true });
+  on('GET /analytics', async (q) => { need(q.user, 'analytics'); const g = (await store.get('search', 'data'))?.data.ga; return { at: g?.at || '', late: !!g && +ctx.now() - Date.parse(g.at) > 2 * 864e5, site: await searchSite(), data: g || null }; }, { bot: true });
   // The two things Google and Bing only give as a file: who links to the site, and how often Copilot cites it.
   on('POST /search/files/:kind', async (q, { kind }) => {
     need(q.user, 'search'); const tables = (Array.isArray(q.body?.tables) ? q.body.tables : []).slice(0, 20).map((t) => (Array.isArray(t) ? t : []).slice(0, 100000).filter(Array.isArray).map((r) => r.slice(0, 20).map((c) => oneLine(c, 500)))); let data;

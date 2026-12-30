@@ -34,9 +34,9 @@ One EC2 server is enough. The database is a file on its disk, so run one copy on
 
 10. **Turn on automatic updates**, described below.
 
-## Search Console
+## Search Console and Google Analytics
 
-There's nothing to set up on the server. The Search Console dashboard (`gsc-dashboard`) collects the numbers for cei.ictraining.us with its own Google service account, and sends them to the panel after each daily sync. The Google key never leaves the dashboard.
+There's nothing to set up on the server. The Search Console dashboard (`gsc-dashboard`) collects both sets of numbers for cei.ictraining.us with its own Google service account, and sends them to the panel after each daily sync. The Google key never leaves the dashboard.
 
 - **Update now:** in `gsc-dashboard`, open Actions → Sync Search Console data → Run workflow.
 - **Nothing arrives:** open the last run there and read the step “Send CEI data to the admin panel”.

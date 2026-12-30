@@ -4,6 +4,7 @@ import { generateKeyPairSync, createSign } from 'node:crypto';
 import { setup } from './helpers.js';
 import { dashboardSender } from '../server/search.js';
 import { demoSearch } from '../demo/search.js';
+import { complete, points, biggest, nameOf, perVisit, clock } from '../core/analytics.js';
 import { stats, items, series, sources, assistants, health, ideas, advice, readLinks, readCitations } from '../core/search.js';
 
 const HOST = 'cei.ictraining.us', NOW = Date.parse('2026-12-01T17:00:00Z'), pair = () => generateKeyPairSync('rsa', { modulusLength: 2048 }), github = pair(), stranger = pair(), b64 = (v) => Buffer.from(JSON.stringify(v)).toString('base64url');
@@ -25,11 +26,21 @@ test('numbers, ideas and imported files', () => {
   assert.deepEqual(readLinks([[['Site', 'Linking pages'], ['https://www.a.org/x', '1,200'], ['b.com', '3']], [['Top linking text'], ['hello']]]), [['a.org', 1200], ['b.com', 3]]); assert.deepEqual(readCitations([[['Date', 'Citations'], ['2026-11-01', '4'], ['2026-11-02', '6']]]), { total: 10, daily: [['2026-11-01', 4], ['2026-11-02', 6]] }); assert.equal(readCitations([[['Date', 'Clicks']]]), null);
 });
 test('panel: the dashboard fills the page, and bad data never replaces good data', async () => {
-  const s = await setup({ searchSender: sender() }), send = (data, bearer = token()) => s.call('POST', '/hooks/search', data, { bearer }), good = demoSearch('2026-12-01');
+  const s = await setup({ searchSender: sender() }), send = (data, bearer = token()) => s.call('POST', '/hooks/search', data, { bearer }), good = demoSearch('2026-12-01'), { ga, ...search } = good, plain = (d) => JSON.parse(JSON.stringify(d));
   assert.equal((await s.api('GET', '/search')).data, null); assert.equal((await send(good, 'nope')).status, 401); assert.equal((await send(good, undefined)).status, 200); assert.equal((await s.call('POST', '/hooks/search', good)).status, 401);
-  const r = await s.api('GET', '/search'); assert.deepEqual(r.data, good); assert.equal(r.late, false);
-  for (const bad of [null, {}, { ...good, host: 'other.org' }, { ...good, daily: null }, { ...good, ranges: {} }, { ...good, endDate: 'x' }]) assert.equal((await send(bad)).status, 422); assert.deepEqual((await s.api('GET', '/search')).data, good);
+  const r = await s.api('GET', '/search'); assert.deepEqual(plain(r.data), search); assert.equal(r.late, false);
+  for (const bad of [null, {}, { ...good, host: 'other.org' }, { ...good, daily: null }, { ...good, ranges: {} }, { ...good, endDate: 'x' }]) assert.equal((await send(bad)).status, 422); assert.deepEqual(plain((await s.api('GET', '/search')).data), search);
   s.forward(3 * 864e5); assert.equal((await s.api('GET', '/search')).late, true); assert.equal((await send(demoSearch('2026-12-04'))).status, 200); const next = await s.api('GET', '/search'); assert.deepEqual([next.late, next.data.endDate], [false, '2026-12-02']);
   const up = (rows) => s.api('POST', '/search/files/links', { tables: [[['Site', 'Linking pages'], ...rows]] }); await up([['a.org', '5'], ['b.org', '2']]); await up([['a.org', '6'], ['c.org', '1']]); const l = (await s.api('GET', '/search')).links; assert.deepEqual([l.fresh, l.lost], [['c.org'], [['b.org', 2]]]);
   await s.api('POST', '/r/users', { username: 'rev', first: 'R', last: 'V', email: 'r@x.co', role: 'custom', password: 'Tr4il-mossy-Kettle', sections: ['hero'] }); const rev = await s.login('rev', 'Tr4il-mossy-Kettle'); assert.equal((await s.call('GET', '/search', null, { token: rev.token })).status, 403);
+});
+test('Google Analytics: its own page, and broken numbers never replace good ones', async () => {
+  const s = await setup({ searchSender: sender() }), send = (data) => s.call('POST', '/hooks/search', data, { bearer: token() }), good = demoSearch('2026-12-01'), saved = async () => { const { at, ...g } = (await s.api('GET', '/analytics')).data; assert.ok(at); return g; };
+  assert.ok(complete(good.ga)); assert.equal((await s.api('GET', '/analytics')).data, null); assert.equal((await send({ ...good, ga: null })).status, 200); assert.equal((await s.api('GET', '/analytics')).data, null);
+  await send(good); assert.deepEqual(await saved(), good.ga); assert.equal((await s.api('GET', '/search')).data.ga, undefined);
+  for (const bad of [null, {}, { ...good.ga, ranges: {} }, { ...good.ga, daily: [['2026-12-01', 1]] }, { ...good.ga, endDate: 'x' }]) { assert.equal((await send({ ...good, ga: bad })).status, 200); assert.deepEqual(await saved(), good.ga); }
+  s.forward(3 * 864e5); await send({ ...good, ga: null }); assert.equal((await s.api('GET', '/search')).late, false); assert.equal((await s.api('GET', '/analytics')).late, true);
+  await s.api('POST', '/r/users', { username: 'rev', first: 'R', last: 'V', email: 'r@x.co', role: 'custom', password: 'Tr4il-mossy-Kettle', sections: ['search'] }); const rev = await s.login('rev', 'Tr4il-mossy-Kettle'); assert.equal((await s.call('GET', '/analytics', null, { token: rev.token })).status, 403);
+  const g = good.ga; assert.equal(points(g, 28, 'visitors').length, 28); assert.equal(points(g, 28, 'visitors').reduce((n, p) => n + p.value, 0), g.ranges[28].t[0]); assert.deepEqual(points({ ...g, daily: [] }, 28, 'visits'), []);
+  assert.equal(biggest(g, 28, 'events', 4).length, 4); assert.equal(nameOf('sources', '(direct) / (none)'), 'Typed in or bookmarked'); assert.equal(nameOf('cities', '(not set)'), 'Not recorded'); assert.equal(perVisit([0, 0, 0, 0, 0, 0, 0]).pages, 0); assert.equal(clock(119.6), '2m 00s');
 });

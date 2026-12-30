@@ -3,7 +3,7 @@ import { demo } from './backend.js';
 import { forgetSpots, glide, rubberBand, shake } from './motion.js';
 import { strengthMeter } from './pages/users.js';
 
-const PAGES = { sales: ['Sales', 'Sales'], customers: ['Customers', 'Sales'], search: ['Search Console', 'Website'], popups: ['Popups', 'Website'], hero: ['Homepage hero', 'Website'], linkhub: ['Linkhub', 'Website'], courses: ['Course builder', 'Website'], newsletter: ['Newsletter', 'Email'], cold: ['Cold emailing', 'Email'], contact: ['Contact us', 'Email'], templates: ['Templates', 'Email'], emails: ['Sending emails', 'Email'], changes: ['AI changes', 'Settings'], notifications: ['Notifications', 'Settings'], apikeys: ['API keys', 'Settings'], users: ['Users', 'Settings'] };
+const PAGES = { sales: ['Sales', 'Sales'], customers: ['Customers', 'Sales'], search: ['Search Console', 'Website'], analytics: ['Google Analytics', 'Website'], popups: ['Popups', 'Website'], hero: ['Homepage hero', 'Website'], linkhub: ['Linkhub', 'Website'], courses: ['Course builder', 'Website'], newsletter: ['Newsletter', 'Email'], cold: ['Cold emailing', 'Email'], contact: ['Contact us', 'Email'], templates: ['Templates', 'Email'], emails: ['Sending emails', 'Email'], changes: ['AI changes', 'Settings'], notifications: ['Notifications', 'Settings'], apikeys: ['API keys', 'Settings'], users: ['Users', 'Settings'] };
 const FILE = { cold: 'mailing', newsletter: 'mailing', customers: 'sales' };
 export const state = { me: null, options: null, badges: {} };
 const root = document.getElementById('app'); let main, nav, leave = null, section, counts = {};
