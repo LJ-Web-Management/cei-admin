@@ -8,6 +8,7 @@ import { batches, cleanLinks, BATCH_RESOURCES } from './batches.js';
 import { aiWriter } from './ai.js';
 import { apiGuide } from './guide.js';
 import { DISCOUNT_LINE, SETTINGS, STRIPE_PUBLIC_KEY, TEMPLATES, HEROES, POPUPS, NOTIFICATIONS, DEFAULT_RECIPIENT, PROVIDERS, SLOTS, LINKHUB_SITES, LINKHUB_REPO, NETWORKS } from './defaults.js';
+import { RANGES, readLinks, readCitations } from './search.js';
 import { popupActive } from '../web/site/schedule.js';
 
 // Which section each setting belongs to. Anything else is for admins only.
@@ -377,6 +378,7 @@ export async function createApp(adapters) {
       if ((m = path.match(/^\/l\/([\w-]+)$/))) return await unsubPage(req, req.query.t, await store.one('unsublinks', { slug: m[1] }) || { slug: m[1] });
       if ((m = path.match(/^\/d\/([\w-]+)\/([^/]+)$/))) { const name = decodeURIComponent(m[2]), ok = Number(req.query.e) > +ctx.now() && sameText(req.query.s, await hmac(ctx.secret, `${m[1]}/${name}/${req.query.e}`)); if (!ok) return page('Link expired', '<h1>This download link has expired</h1><p>Open Course builder in the admin panel to get a new one.</p>', 403); return { status: 200, file: { job: m[1], name } }; }
       if ((m = path.match(/^\/hooks\/email\/(\w+)\/([\w-]+)$/))) { if (!sameText(m[2], await hmac(ctx.secret, 'hook:' + m[1]))) fail(404, 'Not found.'); await emailEvents(m[1], req.body); return { status: 200, body: { ok: true } }; }
+      if (path === '/hooks/search' && method === 'POST') { if (!(await ctx.searchSender?.verify(req.bearer))) fail(401, 'Only the Search Console dashboard can send this.'); return { status: 200, body: await saveSearch(req.body) }; }
       if (path === '/api/v1/login' && method === 'POST') return await login(req);
       if (!path.startsWith('/api/v1/')) fail(404, 'Not found.');
       const user = await userFor(req); if (!user) fail(401, 'Sign in first.');
@@ -402,10 +404,31 @@ export async function createApp(adapters) {
   }
   on('GET /hooks', async (q) => { need(q.user, 'emails'); const base = (await ctx.settings()).adminUrl; return Promise.all(['resend', 'sendgrid', 'postmark', 'mailgun'].map(async (p) => ({ provider: PROVIDERS[p].name, url: `${base}/hooks/email/${p}/${await hmac(ctx.secret, 'hook:' + p)}` }))); });
 
+  // ---- Search Console ---------------------------------------------------------------------------------------
+  // The Search Console dashboard collects the data with its own Google account and sends it here after each daily sync.
+  const searchSite = async () => new URL((await ctx.settings()).siteUrl).hostname;
+  const isRows = (a) => Array.isArray(a) && a.every((r) => Array.isArray(r) && typeof r[0] === 'string' && r.slice(1).every(Number.isFinite));
+  async function saveSearch(data) {
+    const site = await searchSite(); if (data?.host !== site) fail(422, `This panel only takes data for ${site}.`);
+    if (!/^\d{4}-\d\d-\d\d$/.test(data.endDate) || !data.siteUrl || !isRows(data.daily) || !RANGES.every(([r]) => ['q', 'p', 'c', 'd'].every((k) => isRows(data.ranges?.[r]?.[k])))) fail(422, 'The data is not complete, so the last good data stays.');
+    const row = { at: ctx.now().toISOString(), data }; if (await store.get('search', 'data')) await store.update('search', 'data', row); else await store.insert('search', { id: 'data', ...row }); return { ok: true };
+  }
+  on('GET /search', async (q) => {
+    need(q.user, 'search'); const d = await store.get('search', 'data'), file = async (id) => { const f = await store.get('search', id); return f && { at: f.created, ...f.data }; };
+    return { at: d?.at || '', late: !!d && +ctx.now() - Date.parse(d.at) > 2 * 864e5, site: await searchSite(), data: d?.data || null, links: await file('links'), citations: await file('citations') };
+  }, { bot: true });
+  // The two things Google and Bing only give as a file: who links to the site, and how often Copilot cites it.
+  on('POST /search/files/:kind', async (q, { kind }) => {
+    need(q.user, 'search'); const tables = (Array.isArray(q.body?.tables) ? q.body.tables : []).slice(0, 20).map((t) => (Array.isArray(t) ? t : []).slice(0, 100000).filter(Array.isArray).map((r) => r.slice(0, 20).map((c) => oneLine(c, 500)))); let data;
+    if (kind === 'links') { const rows = readLinks(tables).slice(0, 20000); if (!rows.length) fail(422, 'No linking sites found. Export “Top linking sites” or “Latest links” as CSV.'); const old = (await store.get('search', 'links'))?.data; data = { rows, fresh: old ? rows.map((r) => r[0]).filter((d) => !old.rows.some((x) => x[0] === d)) : [], lost: old ? old.rows.filter((r) => !rows.some((x) => x[0] === r[0])) : [] }; }
+    else if (kind === 'citations') data = readCitations(tables) || fail(422, 'No “Citations” column found. Export the AI Performance report from Bing Webmaster Tools as CSV.'); else fail(404, 'Not found.');
+    await store.remove('search', kind); await store.insert('search', { id: kind, created: ctx.now().toISOString(), data }); return { ok: true, count: kind === 'links' ? data.rows.length : data.total };
+  });
+
   let ticking = false;
   async function tick() {
     if (ticking) return; ticking = true;
     try { await mail.flushOutbox(); await mail.pump(); await verifySales(); for (const s of await store.all('sessions', { expires: { lt: +ctx.now() } })) await store.remove('sessions', s.id); ctx.defer(() => runCourses()); } finally { ticking = false; }
   }
-  return { handle, tick, mail, res, ctx, userFor, settings: ctx.settings, stopCourse: () => running?.stop.abort() };
+  return { handle, tick, saveSearch, mail, res, ctx, userFor, settings: ctx.settings, stopCourse: () => running?.stop.abort() };
 }

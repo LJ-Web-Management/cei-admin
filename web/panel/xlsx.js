@@ -45,3 +45,8 @@ export async function readSheet(file) {
   const rows = /\.(csv|tsv|txt)$/i.test(file.name) ? parseCsv(await file.text()) : await parseXlsx(await file.arrayBuffer()), i = rows.findIndex((r) => r.some((c) => String(c).trim())); if (i < 0) throw new Error('The file is empty.');
   const names = rows[i].map((c) => String(c).trim()); return { columns: names.filter(Boolean), rows: rows.slice(i + 1).filter((r) => r.some((c) => String(c ?? '').trim())).map((r) => Object.fromEntries(names.map((c, k) => [c, r[k]]).filter(([c]) => c))) };
 }
+// The CSV files in a download from Google or Bing, which come alone or in a zip. Each is a list of rows, the first with the names.
+export async function readTables(file) {
+  const texts = []; if (/\.zip$/i.test(file.name)) { let z; try { z = await unzip(await file.arrayBuffer()); } catch { throw new Error('That zip file could not be read.'); } for (const [n, read] of Object.entries(z)) if (/\.csv$/i.test(n)) texts.push(await read()); } else texts.push(await file.text());
+  return texts.map((t) => parseCsv(t).filter((r) => r.some((c) => c.trim())));
+}

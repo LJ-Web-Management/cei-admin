@@ -12,6 +12,7 @@ import { hash, verify, openVault } from './secrets.js';
 import { openFiles } from './files.js';
 import { mailer } from './mail.js';
 import { services } from './services.js';
+import { dashboardSender } from './search.js';
 import { inboxWatcher } from './inbox.js';
 import { openStudio, STUDIO_API } from './studio.js';
 import { courseMaker } from './courses.js';
@@ -28,7 +29,7 @@ export async function startServer(cfg = {}) {
   const store = openStore(join(dataDir, 'admin.db')), vault = openVault({ masterKey: cfg.masterKey || env.MASTER_KEY, file: join(dataDir, 'master.key') }), files = openFiles(dataDir), svc = cfg.services || services();
   const trust = cfg.trustProxy ?? env.TRUST_PROXY === '1', auto = randomBytes(32).toString('hex'), studio = cfg.studio === false ? null : await openStudio({ dir: cfg.studioDir || env.STUDIO_DIR || join(ROOT, 'studio'), store, vault, log });
   const courses = cfg.courses || { generate: (...a) => maker.generate(...a) }; let maker;
-  const app = await createApp({ store, vault, files, hash, verify, mail: cfg.mail || mailer({ files }), ai: svc.ai, github: svc.github, payments: svc.payments, courses, adminUrl: cfg.adminUrl || env.ADMIN_URL || '', adminPassword: cfg.adminPassword || env.ADMIN_PASSWORD || '', defer: (fn) => setImmediate(() => Promise.resolve().then(fn).catch((e) => log.error(e))) });
+  const app = await createApp({ store, vault, files, hash, verify, mail: cfg.mail || mailer({ files }), ai: svc.ai, github: svc.github, payments: svc.payments, searchSender: cfg.searchSender || dashboardSender({ log }), courses, adminUrl: cfg.adminUrl || env.ADMIN_URL || '', adminPassword: cfg.adminPassword || env.ADMIN_PASSWORD || '', defer: (fn) => setImmediate(() => Promise.resolve().then(fn).catch((e) => log.error(e))) });
 
   const cookies = (req) => Object.fromEntries(String(req.headers.cookie || '').split(/;\s*/).filter(Boolean).map((c) => { const i = c.indexOf('='); return [c.slice(0, i), c.slice(i + 1)]; }));
   async function body(req, max) { const parts = []; let n = 0; for await (const c of req) { n += c.length; if (n > max) throw Object.assign(new Error('That is too big to send.'), { http: 413 }); parts.push(c); } return Buffer.concat(parts); }
