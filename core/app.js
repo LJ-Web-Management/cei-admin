@@ -174,12 +174,15 @@ export async function createApp(adapters) {
       const popup = b.popup ? await store.get('popups', String(b.popup)) : null, tags = popup?.signupTags || [];
       // The code is only told to people who sign up, and only while the popup is on. The answer is the same for people already on the list, so it gives nothing away about them.
       const gift = popup?.enabled && popup.signup && popup.discountCode && popupActive(popup, ctx.now()) ? { code: popup.discountCode, offer: popup.discountOffer || '' } : {};
-      const sup = await store.get('suppressions', email);
-      if (sup && !['bounced', 'complained'].includes(sup.reason)) await store.update('suppressions', email, { scope: 'cold' }); // signing up again is a fresh yes to the newsletter only
-      const old = await store.one('contacts', { list: 'newsletter', email });
-      if (old?.status === 'active') { if (tags.length) await store.update('contacts', old.id, { tags: tagList([...(old.tags || []), ...tags]) }); return { ok: true, ...gift }; }
-      limit(`mail:${email}`, 3, 60);
-      const c = old ? await store.update('contacts', old.id, { ...(p.first ? p : {}), status: 'active', tags: tagList([...(old.tags || []), ...tags]), resubscribedAt: ctx.now().toISOString() }) : await res.create('contacts', { list: 'newsletter', email, ...p, tags }, { username: 'website' }, { set: { source: b.popup ? 'popup' : 'website' } });
+      // Signing up again overrides an earlier unsubscribe, from the whole newsletter or from single topics. It is a yes to the newsletter only, so cold email stays off.
+      // Addresses that bounced or marked us as spam stay blocked: mailing them again would hurt delivery to everyone else.
+      const sup = await store.get('suppressions', email), old = await store.one('contacts', { list: 'newsletter', email }), left = old?.optedOut || [];
+      if (['bounced', 'complained'].includes(sup?.reason)) return { ok: true, ...gift };
+      if (old?.status !== 'active') limit(`mail:${email}`, 3, 60); // before anything changes, so a refused try changes nothing
+      if (sup) await store.update('suppressions', email, { scope: 'cold' });
+      const back = old && { tags: tagList([...(old.tags || []), ...left, ...tags]), optedOut: [] };
+      if (old?.status === 'active') { if (tags.length || left.length) await store.update('contacts', old.id, back); return { ok: true, ...gift }; }
+      const c = old ? await store.update('contacts', old.id, { ...(p.first ? p : {}), ...back, status: 'active', resubscribedAt: ctx.now().toISOString() }) : await res.create('contacts', { list: 'newsletter', email, ...p, tags }, { username: 'website' }, { set: { source: b.popup ? 'popup' : 'website' } });
       await mail.automated('newsletter-subscribe', email, contactVars(c, { unsubscribe_url: await mail.unsubUrl(c.token), discount_code: gift.code, discount_offer: gift.offer }), gift.code ? { ensure: ['discount_code', DISCOUNT_LINE] } : {});
       await mail.notify('new_subscriber', { subject: `New subscriber: ${email}`, message: `**${email}** signed up for the newsletter.`, link: '#/newsletter' });
       return { ok: true, ...gift };

@@ -67,6 +67,20 @@ test('a failed course emails the error', async () => {
   assert.equal((await s.api('GET', '/r/courses')).rows[0].status, 'failed'); assert.match(s.sent.find((x) => /Course failed/.test(x.msg.subject)).msg.text, /OpenAI quota/);
 });
 
+test('signing up again overrides an unsubscribe', async () => {
+  const s = await setup(); await withSender(s); for (const t of ['new_subscriber', 'unsubscribed']) await s.api('PUT', `/notifications/${t}`, { on: false });
+  const join = (email) => s.call('POST', '/api/public/subscribe', { email }), leave = (email) => s.call('POST', '/api/public/unsubscribe', { email }), get = async (email) => (await s.api('GET', `/r/contacts?list=newsletter&q=${email}`)).rows[0];
+  await s.api('POST', '/r/contacts', { list: 'newsletter', email: 'ana@x.co', tags: 'jobs' }); await s.api('POST', '/r/contacts', { list: 'cold', email: 'ana@x.co' }); await s.api('POST', '/r/unsublinks', { slug: 'jobs-only', tag: 'jobs' });
+  const m = await s.api('POST', '/r/content', { list: 'newsletter', name: 'M', subject: 'News', message: 'Hello' }), reach = async (tags) => (await s.api('POST', '/campaigns/check', { list: 'newsletter', name: 'C', contentIds: [m.id], audience: { tags } })).people;
+  assert.equal(await reach([]), 1); await leave('ana@x.co'); assert.equal((await get('ana')).status, 'unsubscribed'); assert.equal(await reach([]), 0);
+  await join('ana@x.co'); assert.equal((await get('ana')).status, 'active'); assert.equal(await reach([]), 1, 'campaigns reach them again'); assert.equal((await s.api('GET', '/r/contacts?list=cold')).rows[0].status, 'unsubscribed', 'cold email stays off');
+  await s.call('POST', '/l/jobs-only', { email: 'ana@x.co' }); assert.equal(await reach(['jobs']), 0); await join('ana@x.co'); assert.equal(await reach(['jobs']), 1, 'a topic they left comes back too');
+  await leave('ana@x.co'); assert.equal((await get('ana')).status, 'unsubscribed', 'they can leave again');
+  for (let i = 0; i < 2; i++) { await join('ana@x.co'); await leave('ana@x.co'); } assert.equal((await join('ana@x.co')).status, 429); assert.equal((await get('ana')).status, 'unsubscribed'); assert.equal((await s.store.get('suppressions', 'ana@x.co')).scope, 'all', 'a refused try changes nothing');
+  await s.api('POST', '/r/contacts', { list: 'newsletter', email: 'bo@x.co' }); await s.store.insert('suppressions', { id: 'bo@x.co', scope: 'all', reason: 'complained' }); await s.store.update('contacts', (await get('bo')).id, { status: 'complained' });
+  const n = s.sent.length; assert.equal((await join('bo@x.co')).status, 200); assert.equal((await get('bo')).status, 'complained'); assert.equal(s.sent.length, n);
+});
+
 test('a sign-up popup can hand out a discount code', async () => {
   const s = await setup(); await withSender(s); await s.api('PUT', '/notifications/new_subscriber', { on: false }); const join = async (email, popup) => (await s.call('POST', '/api/public/subscribe', { email, popup })).body;
   const base = { name: 'Welcome', heading: 'Join us', enabled: true, signup: true, pages: ['all'] }, p = await s.api('POST', '/r/popups', { ...base, discountCode: 'WELCOME10', discountOffer: '10% off' }), plain = await s.api('POST', '/r/popups', base);
