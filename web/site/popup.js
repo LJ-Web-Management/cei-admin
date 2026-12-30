@@ -8,6 +8,7 @@ h2{font:700 25px/1.2 "Iowan Old Style",Charter,Cambria,Georgia,serif;color:var(-
 .msg>*:first-child{margin-top:0}.msg p{margin:0 0 12px}.msg a{color:inherit}.msg img{max-width:100%}
 .go{display:inline-block;font:inherit;font-weight:700;background:var(--btn);color:var(--btnink)!important;border:0;border-radius:8px;padding:12px 20px;text-decoration:none;cursor:pointer;margin-top:4px}
 form{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 4px}input{flex:1 1 180px;min-width:0;font:inherit;padding:11px 12px;border:1px solid #8a93a6;border-radius:8px;background:#fff;color:#1d2433}form .go{margin:0}
+.gift{display:grid;gap:8px;margin:6px 0 0;animation:up .3s}.gift p{margin:0}.code{display:flex;align-items:center;justify-content:space-between;gap:12px;border:2px dashed var(--btn);border-radius:10px;padding:8px 8px 8px 16px}.code b{font:700 20px/1.3 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.06em;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all}.code .go{margin:0;padding:9px 16px;min-width:92px}
 .hp{position:absolute;left:-9999px}.note{font-size:13.5px;margin:8px 0 0}
 .x{position:absolute;top:10px;right:10px;width:36px;height:36px;border:0;border-radius:50%;background:rgba(127,127,127,.28);color:inherit;font:22px/1 Arial;cursor:pointer;z-index:1}
 .x:focus-visible,.go:focus-visible,input:focus-visible{outline:3px solid #cc9628;outline-offset:2px}
@@ -25,7 +26,13 @@ export function openPopup(p, { parent = document.body, preview = false, subscrib
   if (p.signup) {
     const mail = el('input', { type: 'email', name: 'email', required: true, placeholder: 'Email address', 'aria-label': 'Email address', autocomplete: 'email' }), trap = el('input', { name: 'website', tabIndex: -1, autocomplete: 'off', className: 'hp', 'aria-hidden': 'true' }), send = el('button', { className: 'go' }, p.buttonText || 'Sign up'), note = el('p', { className: 'note', role: 'status' });
     form = el('div', {}, el('form', {}, mail, trap, send), note);
-    form.firstChild.onsubmit = async (e) => { e.preventDefault(); if (preview) { note.textContent = 'Preview only.'; return; } send.disabled = true; try { await subscribe({ email: mail.value, website: trap.value, popup: p.id }); form.firstChild.remove(); note.textContent = 'Thanks! Check your inbox.'; onAction(); } catch (err) { note.textContent = err.message; send.disabled = false; } };
+    const thanks = (r) => {
+      form.firstChild.remove(); if (!r?.code) { note.textContent = 'Thanks! Check your inbox.'; return; }
+      const code = el('b', {}, r.code), copy = el('button', { type: 'button', className: 'go' }, 'Copy');
+      copy.onclick = async () => { try { await navigator.clipboard.writeText(r.code); copy.textContent = 'Copied'; setTimeout(() => { copy.textContent = 'Copy'; }, 1800); } catch { getSelection().selectAllChildren(code); } };
+      note.textContent = 'Enter it at checkout.'; note.before(el('div', { className: 'gift' }, el('p', {}, r.offer ? `Thanks! Here’s your code for ${r.offer}:` : 'Thanks! Here’s your discount code:'), el('div', { className: 'code' }, code, copy))); copy.focus({ preventScroll: true });
+    };
+    form.firstChild.onsubmit = async (e) => { e.preventDefault(); if (preview) { if (p.discountCode) thanks({ code: p.discountCode, offer: p.discountOffer }); else note.textContent = 'Preview only.'; return; } send.disabled = true; try { thanks(await subscribe({ email: mail.value, website: trap.value, popup: p.id })); onAction(); } catch (err) { note.textContent = err.message; send.disabled = false; } };
   }
   const go = !p.signup && p.buttonText && p.buttonUrl && el('a', { className: 'go', href: p.buttonUrl }, p.buttonText); if (go) go.onclick = (e) => { if (preview) e.preventDefault(); else onAction(); };
   const id = 'cei-popup-title', box = el('div', { className: `box ${p.look || 'dark'}`, role: p.place === 'center' ? 'dialog' : 'region', 'aria-modal': p.place === 'center' ? 'true' : 'false', ...(p.heading ? { 'aria-labelledby': id } : { 'aria-label': 'Message' }) }, x, p.image && el('img', { className: 'pic', src: p.image, alt: p.imageAlt || '' }), el('div', { className: 'in' }, p.heading && el('h2', { id }, p.heading), p.html && msg, form, go));

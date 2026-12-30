@@ -67,6 +67,20 @@ test('a failed course emails the error', async () => {
   assert.equal((await s.api('GET', '/r/courses')).rows[0].status, 'failed'); assert.match(s.sent.find((x) => /Course failed/.test(x.msg.subject)).msg.text, /OpenAI quota/);
 });
 
+test('a sign-up popup can hand out a discount code', async () => {
+  const s = await setup(); await withSender(s); await s.api('PUT', '/notifications/new_subscriber', { on: false }); const join = async (email, popup) => (await s.call('POST', '/api/public/subscribe', { email, popup })).body;
+  const base = { name: 'Welcome', heading: 'Join us', enabled: true, signup: true, pages: ['all'] }, p = await s.api('POST', '/r/popups', { ...base, discountCode: 'WELCOME10', discountOffer: '10% off' }), plain = await s.api('POST', '/r/popups', base);
+  await assert.rejects(s.api('POST', '/r/popups', { ...base, discountCode: '10% off!' }), /letters, numbers/);
+  assert.ok(!JSON.stringify((await s.call('GET', '/api/public/site')).body).includes('WELCOME10'), 'the code is not public before signing up');
+  assert.deepEqual(await join('ana@x.co', p.id), { ok: true, code: 'WELCOME10', offer: '10% off' }); assert.match(s.sent.at(-1).msg.text, /WELCOME10 \(10% off\)/);
+  assert.deepEqual(await join('ana@x.co', p.id), { ok: true, code: 'WELCOME10', offer: '10% off' }, 'the same answer for someone already on the list'); assert.equal(s.sent.length, 1);
+  assert.deepEqual(await join('bo@x.co', plain.id), { ok: true }); assert.ok(!/discount|\{\{/i.test(s.sent.at(-1).msg.html));
+  const t = (await s.api('GET', '/r/templates?limit=200')).rows.find((r) => r.slot === 'newsletter-subscribe'); await s.api('PATCH', `/r/templates/${t.id}`, { message: 'Hello there.' });
+  await join('cy@x.co', p.id); assert.match(s.sent.at(-1).msg.text, /Hello there\.[\s\S]*WELCOME10/, 'a template without the tag still carries the code');
+  await s.api('PATCH', `/r/templates/${t.id}`, { html: '<html><body><p>Own design</p></body></html>' }); await join('di@x.co', p.id); assert.match(s.sent.at(-1).msg.html, /Own design[\s\S]*WELCOME10[\s\S]*<\/body>/);
+  await s.api('PATCH', `/r/popups/${p.id}`, { enabled: false }); assert.deepEqual(await join('ed@x.co', p.id), { ok: true }, 'a popup that is off gives nothing');
+});
+
 test('subscribe, unsubscribe and custom links', async () => {
   const s = await setup(); await withSender(s); for (const t of ['new_subscriber', 'unsubscribed']) await s.api('PUT', `/notifications/${t}`, { on: false });
   await s.call('POST', '/api/public/subscribe', { email: 'kim@x.co', name: 'Kim https://spam.co' }); await s.call('POST', '/api/public/subscribe', { email: 'kim@x.co' });

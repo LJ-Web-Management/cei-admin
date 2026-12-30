@@ -1,6 +1,6 @@
 // The mailing engine: sending addresses, warmup, backup keys, campaigns, follow-ups, tracking, replies.
 import { newId, randomToken, hmac, sameText, esc, cleanEmail, isEmail, oneLine, text, safeUrl, dayKey, addDays, fail, fullName } from './util.js';
-import { renderEmail, contactVars, htmlToText } from './render.js';
+import { renderEmail, contactVars, htmlToText, messageToHtml } from './render.js';
 import { DEFAULT_RECIPIENT, NOTIFICATIONS } from './defaults.js';
 
 export const LISTS = { newsletter: 'Newsletter', cold: 'Cold emailing' };
@@ -91,7 +91,10 @@ export function mailing(ctx) {
   async function automated(key, to, vars, extra = {}) {
     const tpl = await store.one('templates', { slot: key, enabled: true });
     if (!tpl || !isEmail(to)) return null;
-    const m = renderEmail(tpl, vars, { brand: await brand(), footer: extra.footer });
+    // ensure: [tag, text] adds the text when the template never mentions the tag, so a promised discount code can't go missing.
+    const [tag, text] = extra.ensure || [], lacks = tag && !new RegExp(`\\{\\{\\s*${tag}\\b`, 'i').test(tpl.html || tpl.message || '');
+    const t = !lacks ? tpl : tpl.html ? { ...tpl, html: /<\/body>/i.test(tpl.html) ? tpl.html.replace(/<\/body>/i, () => `${messageToHtml(text)}</body>`) : tpl.html + messageToHtml(text) } : { ...tpl, message: `${tpl.message}\n\n${text}` };
+    const m = renderEmail(t, vars, { brand: await brand(), footer: extra.footer });
     return enqueue({ use: 'automated', kind: key, to, ...m, ...(extra.replyTo ? { replyTo: extra.replyTo } : {}) });
   }
   async function notify(type, { subject, message, link, attachments }) {

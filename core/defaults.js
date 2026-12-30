@@ -40,9 +40,10 @@ export const SLOTS = {
   'contact-received': ['Contact us: we got your message', 'Sent when someone sends the contact form.'],
   'contact-reply': ['Contact us: reply', 'Wraps the reply you write in Contact us. Keep {{reply}} in it.']
 };
+export const DISCOUNT_LINE = 'Your discount code: **{{discount_code}}**{{#if discount_offer}} ({{discount_offer}}){{/if}}. Enter it at checkout.';
 export const TEMPLATES = [
   { slot: 'newsletter-subscribe', name: 'Newsletter: subscribed', subject: 'You’re subscribed, {{first_name}}', style: 'branded', preheader: 'New career articles, salary updates and training tips.',
-    message: 'Hi {{first_name}},\n\nThanks for signing up for the Career Education Institute newsletter. You’ll get new career articles, salary updates, training tips and hiring insights by email.\n\n[button: Browse career guides](https://cei.ictraining.us/guides/)\n\nIf you didn’t sign up, you can [unsubscribe]({{unsubscribe_url}}) at any time.' },
+    message: 'Hi {{first_name}},\n\nThanks for signing up for the Career Education Institute newsletter. You’ll get new career articles, salary updates, training tips and hiring insights by email.\n\n{{#if discount_code}}' + DISCOUNT_LINE + '{{/if}}\n\n[button: Browse career guides](https://cei.ictraining.us/guides/)\n\nIf you didn’t sign up, you can [unsubscribe]({{unsubscribe_url}}) at any time.' },
   { slot: 'newsletter-unsubscribe', name: 'Newsletter: unsubscribed', subject: 'You’ve been unsubscribed', style: 'branded', preheader: '',
     message: 'Hi {{first_name}},\n\nYou won’t get any more newsletter emails at {{email}}.\n\nChanged your mind? You can [sign up again](https://cei.ictraining.us/newsletter/) whenever you like.' },
   { slot: 'contact-received', name: 'Contact us: we got your message', subject: 'We got your message', style: 'branded', preheader: 'We’ll reply as soon as we can.',

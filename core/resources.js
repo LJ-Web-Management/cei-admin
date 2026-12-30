@@ -12,6 +12,7 @@ const md = (v) => (/^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(v || '') ? v :
 const hm = (v) => (/^([01]\d|2[0-3]):[0-5]\d$/.test(v || '') ? v : '');
 const color = (v, d) => (/^#[0-9a-f]{6}$/i.test(v || '') ? v : d);
 const need = (v, msg) => v || fail(422, msg);
+const discount = (v) => { v = oneLine(v, 41); if (v && !/^[\w-]{1,40}$/.test(v)) fail(422, 'A discount code can only have letters, numbers, hyphens and underscores, up to 40.'); return v; };
 const emailOf = (v) => { const e = cleanEmail(v); if (!isEmail(e)) fail(422, e ? `“${oneLine(e, 80)}” is not an email address.` : 'An email address is required.'); return e; };
 const listOf = (d, old) => oneOf(old?.list || d.list, ['newsletter', 'cold']);
 const pathRule = (v) => oneLine(v, 200);
@@ -52,7 +53,7 @@ export function resources(ctx, mail) {
         const pages = (Array.isArray(d.pages) ? d.pages : [d.pages]).filter((p) => ['all', 'home', 'courses', 'blog', 'custom'].includes(p));
         const out = {
           name: need(oneLine(d.name || d.heading, 100), 'Give the popup a name.'), enabled: bool(d.enabled), heading: oneLine(d.heading, 160), message: text(d.message, 5000), image: image(d.image), imageAlt: oneLine(d.imageAlt, 200),
-          buttonText: oneLine(d.buttonText, 60), buttonUrl: link(d.buttonUrl), signup: bool(d.signup), signupTags: tagList(d.signupTags), look: oneOf(d.look, ['dark', 'light', 'gold']), place: oneOf(d.place, ['center', 'corner', 'bar']),
+          buttonText: oneLine(d.buttonText, 60), buttonUrl: link(d.buttonUrl), signup: bool(d.signup), signupTags: tagList(d.signupTags), discountCode: discount(d.discountCode), discountOffer: oneLine(d.discountOffer, 100), look: oneOf(d.look, ['dark', 'light', 'gold']), place: oneOf(d.place, ['center', 'corner', 'bar']),
           pages: pages.length ? pages : ['all'], paths: (d.paths || []).map(pathRule).filter(Boolean).slice(0, 100), exclude: (d.exclude || []).map(pathRule).filter(Boolean).slice(0, 100),
           trigger: oneOf(d.trigger, ['delay', 'scroll', 'exit']), delay: num(d.delay, 0, 600, 2), scroll: int(d.scroll, 1, 100, 50), frequency: oneOf(d.frequency, ['once', 'session', 'days', 'always']), everyDays: int(d.everyDays, 1, 365, 7), startsAt: toDate(d.startsAt), endsAt: toDate(d.endsAt), order: num(d.order, -1e6, 1e6, 0)
         };

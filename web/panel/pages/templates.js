@@ -1,7 +1,7 @@
 import { api, el, fill, head, btn, card, chip, act, toast, remove, toggle, dialog, frame, save } from '../ui.js';
 import { compose } from '../composer.js';
 import { state } from '../app.js';
-const TAGS = { 'contact-reply': [['{{reply}}', 'Your reply (required)'], ['{{original_message}}', 'Their message'], ['{{subject}}', 'Their subject']], 'contact-received': [['{{subject}}', 'Their subject']], 'newsletter-subscribe': [['{{unsubscribe_url}}', 'Unsubscribe link']] };
+const TAGS = { 'contact-reply': [['{{reply}}', 'Your reply (required)'], ['{{original_message}}', 'Their message'], ['{{subject}}', 'Their subject']], 'contact-received': [['{{subject}}', 'Their subject']], 'newsletter-subscribe': [['{{unsubscribe_url}}', 'Unsubscribe link'], ['{{#if discount_code}}Your code: **{{discount_code}}**{{/if}}', 'Discount code, if they got one'], ['{{discount_offer}}', 'What the code gives']] };
 export default async function templates(page) {
   const slots = state.options.slots, rows = (await api.get('/r/templates?limit=200')).rows, redo = () => templates(page);
   const open = (slot, t) => compose({ title: t ? 'Edit template' : 'New template', value: t || { ...(rows.find((r) => r.slot === slot) || {}), id: undefined, name: slots[slot][0], enabled: false, html: '' }, ai: 'template', needSubject: true, tags: [['{{first_name}}', 'First name'], ['{{email}}', 'Email'], ...(TAGS[slot] || [])], fields: [{ k: 'name', label: 'Name', required: true }], save: (v) => (t ? api.patch(`/r/templates/${t.id}`, { ...v, html: v.html || '' }) : api.post('/r/templates', { ...v, slot })) }).then((r) => { if (r) { toast('Saved.'); redo(); } });
