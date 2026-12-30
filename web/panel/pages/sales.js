@@ -1,7 +1,8 @@
-import { api, el, fill, head, list, edit, btn, card, chip, who, when, money, plural, table, remove, person, save, act, toast } from '../ui.js';
+import { api, el, fill, head, list, edit, btn, card, chip, who, when, money, plural, table, remove, person, save, act, toast, tiles } from '../ui.js';
 import { bars } from '../chart.js';
 import { importer } from '../import.js';
 import { makeCsv } from '../xlsx.js';
+import { glide } from '../motion.js';
 import { can } from '../app.js';
 
 const PERSON = [{ k: 'first', label: 'First name', half: true }, { k: 'last', label: 'Last name', half: true }, { k: 'email', label: 'Email', type: 'email', required: true, half: true }, { k: 'phone', label: 'Phone', half: true }, { k: 'company', label: 'Company' }];
@@ -12,10 +13,11 @@ export default function sales(page, rest, key) { return key === 'customers' ? cu
 function dashboard(page) {
   let days = 30; const top = el('div'), range = el('div', { class: 'seg', role: 'group', 'aria-label': 'Period' });
   const draw = async () => {
-    fill(range, [[7, '7 days'], [30, '30 days'], [90, '90 days'], [365, 'Year']].map(([d, l]) => el('button', { type: 'button', 'aria-pressed': String(d === days), onclick: () => { days = d; draw(); } }, l)));
-    const s = await api.get(`/sales/summary?days=${days}`), tile = (label, now, before, f = (v) => v.toLocaleString()) => { const d = before ? Math.round((now - before) / before * 100) : null; return el('div', { class: 'tile' }, el('span', label), el('strong', f(now)), el('small', d === null ? (now ? 'None in the period before' : 'None yet') : `${d > 0 ? 'Up ' : d < 0 ? 'Down ' : ''}${Math.abs(d)}% from the ${days === 365 ? 'year' : `${days} days`} before`)); };
+    const had = range.contains(document.activeElement);
+    fill(range, [[7, '7 days'], [30, '30 days'], [90, '90 days'], [365, 'Year']].map(([d, l]) => el('button', { type: 'button', 'aria-pressed': String(d === days), onclick: () => { days = d; draw(); } }, l))); if (had) range.querySelector('[aria-pressed=true]').focus({ preventScroll: true }); glide(range, 'days');
+    const s = await api.get(`/sales/summary?days=${days}`), tile = (label, now, before, format) => { const d = before ? Math.round((now - before) / before * 100) : null; return { label, value: now, format, note: d === null ? (now ? 'None in the period before' : 'None yet') : `${d > 0 ? 'Up ' : d < 0 ? 'Down ' : ''}${Math.abs(d)}% from the ${days === 365 ? 'year' : `${days} days`} before` }; };
     let data = s.byDay; if (days > 90) { const m = {}; for (const d of s.byDay) m[d.day.slice(0, 7)] = (m[d.day.slice(0, 7)] || 0) + d.total; data = Object.entries(m).map(([k, total]) => ({ day: k + '-15', total, month: true })); }
-    fill(top, el('div', { class: 'tiles' }, tile('Revenue', s.now.revenue, s.before.revenue, money), tile('Orders', s.now.orders, s.before.orders), tile('Seats', s.now.seats, s.before.seats), tile('Customers', s.now.customers, s.before.customers)),
+    fill(top, tiles('sales', [tile('Revenue', s.now.revenue, s.before.revenue, money), tile('Orders', s.now.orders, s.before.orders), tile('Seats', s.now.seats, s.before.seats), tile('Customers', s.now.customers, s.before.customers)]),
       s.unverified > 0 && el('div', { class: 'alert' }, `${plural(s.unverified, 'sale')} in this period could not be confirmed with Stripe. Look for “Not confirmed” below.`),
       el('div', { class: 'sales-grid' }, card(days > 90 ? 'Revenue by month' : 'Revenue by day', bars(data)), card('Top courses', table([{ label: 'Course', cell: (r) => r.course }, { label: 'Seats', num: true, cell: (r) => r.seats }, { label: 'Revenue', num: true, cell: (r) => money(r.revenue) }], s.top, { empty: 'No sales in this period.' }))));
   };

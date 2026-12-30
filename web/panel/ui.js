@@ -1,6 +1,8 @@
 // Small building blocks for the panel. Text always goes in as text nodes, so nothing people type can become HTML.
 import { request } from './backend.js';
-export const api = { get: (p) => request('GET', p), post: (p, b = {}) => request('POST', p, b), patch: (p, b) => request('PATCH', p, b), put: (p, b) => request('PUT', p, b), del: (p) => request('DELETE', p) };
+import { calm, count, flip, glide, nudge, popIn, popOut, shake, vanish, working } from './motion.js';
+const send = (...a) => working(request(...a));
+export const api = { get: (p) => send('GET', p), post: (p, b = {}) => send('POST', p, b), patch: (p, b) => send('PATCH', p, b), put: (p, b) => send('PUT', p, b), del: (p) => send('DELETE', p) };
 
 export function el(tag, props, ...kids) {
   if (props instanceof Node || Array.isArray(props) || typeof props === 'string' || typeof props === 'number') { kids.unshift(props); props = null; }
@@ -18,15 +20,20 @@ export function icon(name, size = 20) { const s = document.createElementNS('http
 
 // ---- Feedback --------------------------------------------------------------------------------------
 const toasts = el('div', { class: 'toasts', role: 'status' }); document.body.append(toasts);
-export function toast(msg, { bad, action, ms = bad ? 9000 : 4500 } = {}) { const t = el('div', { class: bad ? 'toast bad' : 'toast' }, el('span', msg), action && el('button', { type: 'button', onclick: () => { t.remove(); action[1](); } }, action[0]), el('button', { type: 'button', class: 'plain', 'aria-label': 'Dismiss', onclick: () => t.remove() }, icon('x', 16))); for (const o of [...toasts.children]) if (!o.classList.contains('bad') && !o.querySelector('button:not(.plain)')) o.remove(); toasts.append(t); setTimeout(() => t.remove(), ms); }
+export function toast(msg, { bad, action, ms = bad ? 9000 : 4500 } = {}) { let timer; const gone = async () => { clearTimeout(timer); await popOut(t); t.remove(); }, rest = () => { clearTimeout(timer); timer = setTimeout(gone, ms); };
+  const t = el('div', { class: bad ? 'toast bad' : 'toast', onpointerenter: () => clearTimeout(timer), onpointerleave: rest, onfocusin: () => clearTimeout(timer), onfocusout: rest }, icon(bad ? 'warn' : 'check', 18), el('span', msg), action && el('button', { type: 'button', onclick: () => { t.remove(); action[1](); } }, action[0]), el('button', { type: 'button', class: 'plain', 'aria-label': 'Dismiss', onclick: gone }, icon('x', 16)));
+  for (const o of [...toasts.children]) if (!o.classList.contains('bad') && !o.querySelector('button:not(.plain)')) o.remove(); toasts.append(t); popIn(t); rest();
+  if (toasts.showPopover && document.querySelector('dialog[open]')) { toasts.popover = 'manual'; if (toasts.matches(':popover-open')) toasts.hidePopover(); toasts.showPopover(); } else if (toasts.popover && !toasts.matches(':popover-open')) toasts.removeAttribute('popover'); // above an open dialog, not behind it
+}
 // Runs an action from a button: shows it is busy, and says what went wrong.
-export const act = (fn, done) => async (e) => { const b = e?.currentTarget; if (b?.disabled) return; if (b) { b.disabled = true; b.classList.add('busy'); } try { const r = await fn(e); if (done) toast(typeof done === 'function' ? done(r) : done); return r; } catch (err) { toast(err.message, { bad: true }); } finally { if (b) { b.disabled = false; b.classList.remove('busy'); } } };
+export const act = (fn, done) => async (e) => { const b = e?.currentTarget; if (b?.disabled) return; if (b) { b.disabled = true; b.classList.add('busy'); } try { const r = await fn(e); if (done) toast(typeof done === 'function' ? done(r) : done); return r; } catch (err) { toast(err.message, { bad: true }); shake(b); } finally { if (b) { b.disabled = false; b.classList.remove('busy'); } } };
 export const btn = (label, onclick, opt = {}) => el('button', { type: 'button', class: `btn ${opt.kind || ''} ${opt.small ? 'small' : ''}`, title: opt.title, disabled: opt.disabled, onclick, 'aria-label': opt.aria }, opt.icon && icon(opt.icon, 17), label);
 export const chip = (label, tone = '') => el('span', { class: `chip ${tone}` }, label);
 export function dialog(title, body, { actions = [], wide, onclose } = {}) {
-  const d = el('dialog', { class: wide ? 'wide' : '', 'aria-labelledby': 'dlg-title' }), close = () => d.close();
+  const d = el('dialog', { class: wide ? 'wide' : '', 'aria-labelledby': 'dlg-title' }), close = () => { if (calm() || d.inert) return d.close(); d.inert = true; d.classList.add('closing'); setTimeout(() => d.close(), 130); };
+  d.addEventListener('cancel', (e) => { if (e.target === d && !calm()) { e.preventDefault(); if (!d.inert) close(); } });
   add(d, [el('header', el('h2', { id: 'dlg-title' }, title), el('button', { type: 'button', class: 'plain', 'aria-label': 'Close', onclick: close }, icon('x'))), el('div', { class: 'dlg-body' }, body), actions.length > 0 && el('footer', actions)]);
-  d.addEventListener('close', () => { d.remove(); onclose?.(); }); d.addEventListener('mousedown', (e) => { if (e.target === d && !d.querySelector('form')) close(); }); document.body.append(d); d.showModal(); return { d, close };
+  d.addEventListener('close', () => { d.remove(); onclose?.(); }); d.addEventListener('mousedown', (e) => { if (e.target !== d) return; if (d.querySelector('form')) nudge(d); else close(); }); document.body.append(d); d.showModal(); return { d, close };
 }
 export const ask = (title, text, yes = 'Continue', { danger, no = 'Cancel' } = {}) => new Promise((ok) => { let v = false; const x = dialog(title, el('p', text), { actions: [btn(no, () => x.close()), btn(yes, () => { v = true; x.close(); }, { kind: danger ? 'danger' : 'primary' })], onclose: () => ok(v) }); });
 
@@ -37,8 +44,8 @@ const at = (o, k) => k.split('.').reduce((x, p) => x?.[p], o), put = (o, k, v) =
 const localDate = (iso) => { if (!iso) return ''; const d = new Date(iso); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16); };
 const MONTHS = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
 export function form(fields, value = {}, onchange) {
-  const root = el('div', { class: 'fields' }), items = [];
-  const changed = () => { const v = get(); for (const i of items) if (i.f.show) i.box.hidden = !i.f.show(v); onchange?.(v); };
+  const root = el('div', { class: 'fields' }), items = []; let ready = false;
+  const changed = () => { const v = get(); for (const i of items) if (i.f.show) { const off = !i.f.show(v); if (ready && i.box.hidden && !off) i.box.classList.add('reveal'); i.box.hidden = off; } onchange?.(v); };
   for (const f of fields.filter(Boolean)) {
     if (f instanceof Node) { root.append(f); continue; } if (f.head) { const h = el('h3', { class: 'form-head' }, f.head, f.hint && el('small', f.hint)); root.append(h); items.push({ f, box: h, get: null }); continue; }
     const id = `f${++n}`, v = at(value, f.k) ?? f.value; let input, read, wrap; const base = { id, placeholder: f.placeholder, required: f.required, 'aria-describedby': f.hint ? id + 'h' : undefined, disabled: f.disabled };
@@ -57,7 +64,7 @@ export function form(fields, value = {}, onchange) {
     root.append(wrap); items.push({ f, box: wrap, get: read, input });
   }
   const get = () => { const o = {}; for (const i of items) if (i.get) put(o, i.f.k, i.get()); return o; };
-  root.addEventListener('input', changed); root.addEventListener('change', changed); changed.call(); const input = (k) => items.find((i) => i.f.k === k)?.input;
+  root.addEventListener('input', changed); root.addEventListener('change', changed); changed(); ready = true; const input = (k) => items.find((i) => i.f.k === k)?.input;
   return { node: root, get, input, set(k, v) { const i = input(k); if (i) { i.value = v; changed(); } } };
 }
 async function shrink(file) { // big photos become web-sized before they are sent
@@ -70,28 +77,38 @@ export function edit(title, fields, value, save, { label = 'Save', wide, side, o
     const err = el('p', { class: 'error', role: 'alert', hidden: true }); let f, saved = null; const weak = el('label', { class: 'check', hidden: true }, el('input', { type: 'checkbox' }), el('span', 'Use this weak password anyway'));
     f = form(fields, value, (v) => { onchange?.(v, f); });
     const go = el('button', { class: 'btn primary' }, label), fm = el('form', { novalidate: false }, note && el('p', { class: 'hint' }, note), side ? el('div', { class: 'split' }, f.node, side) : f.node, err, weak, el('div', { class: 'form-foot' }, btn('Cancel', () => x.close()), go));
-    fm.onsubmit = async (e) => { e.preventDefault(); go.disabled = true; err.hidden = true; try { const v = f.get(); if (weak.firstChild.checked) v.allowWeak = true; saved = (await save(v)) ?? true; x.close(); } catch (er) { err.textContent = er.message; err.hidden = false; if (er.weak) weak.hidden = false; err.scrollIntoView({ block: 'nearest' }); } finally { go.disabled = false; } };
-    const x = dialog(title, fm, { wide: wide || !!side, onclose: () => ok(saved) }); onchange?.(f.get(), f);
+    fm.onsubmit = async (e) => { e.preventDefault(); go.disabled = true; go.classList.add('busy'); err.hidden = true; try { const v = f.get(); if (weak.firstChild.checked) v.allowWeak = true; saved = (await save(v)) ?? true; x.close(); } catch (er) { err.textContent = er.message; err.hidden = false; if (er.weak) weak.hidden = false; err.scrollIntoView({ block: 'nearest' }); shake(err); } finally { go.disabled = false; go.classList.remove('busy'); } };
+    const x = dialog(title, fm, { wide: wide || !!side, onclose: () => ok(saved) }); onchange?.(f.get(), f); if (matchMedia('(pointer: fine)').matches) f.node.querySelector('input:not([type=file]),textarea,select')?.focus({ preventScroll: true });
   });
 }
 
 // ---- Lists ----------------------------------------------------------------------------------------------
 export function table(cols, rows, { empty = 'Nothing here yet.', onrow } = {}) {
   if (!rows.length) return el('div', { class: 'empty' }, empty);
-  return el('div', { class: 'tablebox' }, el('table', el('thead', el('tr', cols.map((c) => el('th', { class: c.num ? 'num' : '', scope: 'col' }, c.label)))), el('tbody', rows.map((r) => el('tr', { class: onrow ? 'click' : '', onclick: onrow && ((e) => { if (!e.target.closest('button,a,input,label')) onrow(r); }) }, cols.map((c) => el('td', { class: c.num ? 'num' : c.class || '', data: { label: c.label } }, c.cell(r))))))));
+  return el('div', { class: 'tablebox' }, el('table', el('thead', el('tr', cols.map((c) => el('th', { class: c.num ? 'num' : '', scope: 'col' }, c.label)))), el('tbody', rows.map((r) => el('tr', { data: r.id ? { flip: r.id } : {}, class: onrow ? 'click' : '', onclick: onrow && ((e) => { if (!e.target.closest('button,a,input,label')) onrow(r); }) }, cols.map((c) => el('td', { class: c.num ? 'num' : c.class || '', data: { label: c.label } }, c.cell(r))))))));
 }
 // A searchable, paged list that loads itself.
 export function list({ load, cols, empty, onrow, filters = [], search = 'Search', size = 25, after }) {
-  const box = el('div'), foot = el('div', { class: 'pager' }), q = el('input', { type: 'search', placeholder: search, 'aria-label': search }), sel = filters.map((f) => el('select', { 'aria-label': f.label }, f.options.map(([v, l]) => el('option', { value: v }, l)))); let page = 0, t, run = 0;
-  const refresh = async () => { const me = ++run, p = new URLSearchParams({ limit: size, offset: page * size }); if (q.value) p.set('q', q.value); filters.forEach((f, i) => { if (sel[i].value) p.set(f.k, sel[i].value); }); try { const r = await load(p); if (me !== run) return; if (!r.rows.length && page) { page = 0; return refresh(); } fill(box, table(cols, r.rows, { empty: q.value || sel.some((s) => s.value) ? 'Nothing matches.' : empty, onrow })); const last = Math.min(r.total, (page + 1) * size); fill(foot, r.total > size && [el('span', `${(page * size + 1).toLocaleString()} to ${last.toLocaleString()} of ${r.total.toLocaleString()}`), btn('Previous', () => { page--; refresh(); }, { small: true, disabled: !page }), btn('Next', () => { page++; refresh(); }, { small: true, disabled: last >= r.total })]); after?.(r); } catch (e) { if (me === run) fill(box, el('div', { class: 'empty bad' }, e.message)); } };
+  const box = el('div'), foot = el('div', { class: 'pager' }), q = el('input', { type: 'search', placeholder: search, 'aria-label': search }), sel = filters.map((f) => el('select', { 'aria-label': f.label }, f.options.map(([v, l]) => el('option', { value: v }, l)))); let page = 0, t, run = 0, seen = null, asked;
+  fill(box, el('div', { class: 'tablebox skeleton', 'aria-hidden': 'true' }, Array.from({ length: 5 }, () => el('i'))));
+  // The same view drawn again: rows travel to their new place, and the ones that were just added or changed light up for a moment.
+  const show = (r, view, quiet) => {
+    const same = asked === view, old = seen; asked = view; seen = new Map(r.rows.map((x) => [String(x.id), JSON.stringify(x)])); const bare = !q.value && !sel.some((s) => s.value);
+    const draw = () => fill(box, r.rows.length || bare ? table(cols, r.rows, { empty, onrow }) : el('div', { class: 'empty' }, el('p', 'Nothing matches that. Try fewer words, or start again.'), btn('Clear the search', () => { q.value = ''; sel.forEach((s) => { s.selectedIndex = 0; }); page = 0; refresh(); q.focus(); }, { small: true })));
+    if (!same || !old) return draw(); flip(box, draw); if (quiet) return;
+    const fresh = [...box.querySelectorAll('tbody tr[data-flip]')].filter((e) => old.get(e.dataset.flip) !== seen.get(e.dataset.flip)); if (fresh.length < 4) for (const e of fresh) e.classList.add('fresh');
+  };
+  const refresh = async ({ quiet } = {}) => { const me = ++run, p = new URLSearchParams({ limit: size, offset: page * size }); if (q.value) p.set('q', q.value); filters.forEach((f, i) => { if (sel[i].value) p.set(f.k, sel[i].value); }); try { const r = await load(p); if (me !== run) return; if (!r.rows.length && page) { page = 0; return refresh(); } show(r, String(p), quiet); const last = Math.min(r.total, (page + 1) * size); fill(foot, r.total > size && [el('span', `${(page * size + 1).toLocaleString()} to ${last.toLocaleString()} of ${r.total.toLocaleString()}`), btn('Previous', () => { page--; refresh(); }, { small: true, disabled: !page }), btn('Next', () => { page++; refresh(); }, { small: true, disabled: last >= r.total })]); after?.(r); } catch (e) { if (me === run) fill(box, el('div', { class: 'empty bad' }, e.message)); } };
   q.oninput = () => { clearTimeout(t); t = setTimeout(() => { page = 0; refresh(); }, 250); }; sel.forEach((s) => { s.onchange = () => { page = 0; refresh(); }; }); refresh();
   return { node: el('div', el('div', { class: 'tools' }, search && q, sel), box, foot), refresh };
 }
 export const head = (title, lead, ...actions) => el('header', { class: 'page-head' }, el('div', el('h1', title), lead && el('p', lead)), el('div', { class: 'actions' }, actions));
+// A row of headline numbers, each { label, value, format, note }. They count to their new value.
+export const tiles = (key, items) => el('div', { class: 'tiles' }, items.map(({ label, value, format = (v) => v.toLocaleString(), note }) => el('div', { class: 'tile' }, el('span', label), count(el('strong'), `${key}:${label}`, value, format), note && el('small', note))));
 export const card = (title, ...kids) => el('section', { class: 'card' }, title && el('h2', title), kids);
-export const tabs = (items, cur, base) => el('nav', { class: 'tabs', 'aria-label': 'Sections' }, items.filter(Boolean).map(([k, l, count]) => el('a', { href: `#/${base}${k ? '/' + k : ''}`, 'aria-current': k === cur ? 'page' : undefined }, l, count > 0 && el('b', { class: 'count' }, count))));
+export const tabs = (items, cur, base) => { const n = el('nav', { class: 'tabs', 'aria-label': 'Sections' }, items.filter(Boolean).map(([k, l, count]) => el('a', { href: `#/${base}${k ? '/' + k : ''}`, 'aria-current': k === cur ? 'page' : undefined }, l, count > 0 && el('b', { class: 'count' }, count)))); requestAnimationFrame(() => glide(n, `tabs:${base}`)); return n; };
 export const toggle = (label, on, change) => { const i = el('input', { type: 'checkbox', role: 'switch', checked: on, 'aria-label': label }); i.onchange = async () => { i.disabled = true; try { await change(i.checked); } catch (e) { i.checked = !i.checked; toast(e.message, { bad: true }); } i.disabled = false; }; return el('label', { class: 'switch' }, i, el('i')); };
-export const remove = (what, path, after, extra = '') => act(async () => { if (await ask(`Delete ${what}?`, extra || 'This can’t be undone.', 'Delete', { danger: true })) { await api.del(path); toast('Deleted.'); after(); } });
+export const remove = (what, path, after, extra = '') => act(async (e) => { const row = e.currentTarget.closest('tr,.line,.card'); if (await ask(`Delete ${what}?`, extra || 'This can’t be undone.', 'Delete', { danger: true })) { await api.del(path); toast('Deleted.'); await vanish(row); after(); } });
 
 // ---- Text formats ------------------------------------------------------------------------------------------
 export const money = (v) => (v || 0).toLocaleString('en-US', { style: 'currency', currency: 'USD' });
