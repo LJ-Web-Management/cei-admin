@@ -1,6 +1,7 @@
 services:
   admin:
     build: .
+    image: cei-admin
     restart: unless-stopped
     shm_size: 1gb
     environment:
