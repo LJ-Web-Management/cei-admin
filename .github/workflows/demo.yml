@@ -11,7 +11,7 @@ concurrency:
   group: pages
   cancel-in-progress: true
 jobs:
-  test:
+  test: # servers that update themselves (ops/update.sh) only install a version when the job with this name passed
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

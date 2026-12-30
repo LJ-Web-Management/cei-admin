@@ -32,7 +32,41 @@ One EC2 server is enough. The database is a file on its disk, so run one copy on
 8. **Connect the services**: add keys in API keys, add addresses in Sending emails and press “Send a test” on each. New email accounts at Amazon SES start in a sandbox that only reaches addresses you’ve verified, so ask AWS to lift it.
 9. **Connect the website**: set `ADMIN_API` to `https://admin.ictraining.us` where cei.ictraining.us is built.
 
+10. **Turn on automatic updates**, described below.
+
 ## Updating
+
+Run this once on the server, inside `cei-admin`. From then on, everything merged into `main` goes live by itself, usually within 10 to 15 minutes.
+
+```bash
+git pull && sudo bash ops/setup-updates.sh
+```
+
+- A version is installed only after its tests have passed on GitHub.
+- An update waits, for up to 6 hours, while a course is being made.
+- If a new version doesn't start, the previous one is put back and the new one is skipped until there is a newer version. That brings back the code, not the data, so keep the daily backups below.
+- Anyone who can merge into `main` can change the live panel.
+- Don't edit the project's own files on the server, or updates stop. `.env`, `studio/` and the data are never touched.
+
+See what the updates did:
+
+```bash
+journalctl -u cei-admin-update -n 50
+```
+
+Update right now, without waiting:
+
+```bash
+sudo systemctl start cei-admin-update
+```
+
+Turn automatic updates off:
+
+```bash
+sudo bash ops/setup-updates.sh off
+```
+
+To update by hand instead:
 
 ```bash
 git pull && sudo docker compose up -d --build

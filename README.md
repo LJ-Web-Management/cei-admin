@@ -24,6 +24,7 @@ Open http://localhost:8080 and sign in with `admin` / `admin`. `npm test` runs t
 | --- | --- |
 | `core/` | All the rules. It runs on the server and, for the demo, in the browser. |
 | `server/` | Database, encryption, email, inboxes, AI, GitHub, Course Studio. |
+| `ops/` | Automatic updates for the server. |
 | `web/panel/` | The panel’s pages. |
 | `web/site/` | The script that shows popups and hero backgrounds on the website. |
 | `demo/` | The demo’s pretend services and data. |
