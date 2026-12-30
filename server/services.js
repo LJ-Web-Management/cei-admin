@@ -30,7 +30,8 @@ export function services({ fetch = globalThis.fetch, base = {} } = {}) {
       }
     },
     payments: {
-      async find(key, id) { try { const j = await call(fetch, `${at('api.stripe.com')}/v1/payment_intents/${encodeURIComponent(id)}`, { headers: { authorization: `Bearer ${key}` } }, 'Stripe'); return { status: j.status, amount: j.amount_received || j.amount }; } catch (e) { if (e.http === 404) e.kind = 'missing'; throw e; } }
+      // `code` is the order's client_secret, which the public key needs. Stripe answers 400 when it belongs to another payment.
+      async find(key, id, code) { try { const j = await call(fetch, `${at('api.stripe.com')}/v1/payment_intents/${encodeURIComponent(id)}${code ? `?client_secret=${encodeURIComponent(code)}` : ''}`, { headers: { authorization: `Bearer ${key}` } }, 'Stripe'); return { status: j.status, amount: j.amount_received || j.amount }; } catch (e) { if (e.http === 404 || (code && e.http === 400)) e.kind = 'missing'; throw e; } }
     }
   };
 }

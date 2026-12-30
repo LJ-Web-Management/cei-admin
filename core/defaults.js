@@ -20,6 +20,10 @@ export const NOTIFICATIONS = {
   new_user: ['New user', 'Someone was added to the admin panel.']
 };
 
+// The public Stripe key of the website's checkout (the same one is on the checkout page, so it is not a secret). With the
+// one-time code of an order, it can look up that one payment and nothing else. Keep it equal to the website's site.config.mjs.
+export const STRIPE_PUBLIC_KEY = 'pk_live_doCHB0jglD5eISjEmB1vB6mb00xIg51noK';
+
 export const SETTINGS = {
   id: 'main', siteUrl: 'https://cei.ictraining.us', adminUrl: '', origins: ['https://cei.ictraining.us', 'https://cei-ictraining.pages.dev', 'https://www.careereducationinstitute.org'],
   timeZone: 'America/Los_Angeles', brandName: 'Career Education Institute',
@@ -80,7 +84,7 @@ export const PROVIDERS = {
   smtp: { name: 'SMTP (Amazon SES, Google Workspace, any mailbox)', group: 'email', secret: 'Password', config: { host: 'Server', port: 'Port (587 or 465)', user: 'Username' } },
   imap: { name: 'IMAP inbox password', group: 'inbox', secret: 'Password or app password' },
   github: { name: 'GitHub token', group: 'github', secret: 'Fine-grained token' },
-  stripe: { name: 'Stripe restricted key (checks payments)', group: 'payments', secret: 'Restricted key, read access to PaymentIntents' },
+  stripe: { name: 'Stripe restricted key (optional)', group: 'payments', secret: 'Restricted key, read access to PaymentIntents' },
   google_tts: { name: 'Google Text-to-Speech', group: 'course', secret: 'API key' },
   gemini: { name: 'Google Gemini', group: 'course', secret: 'API key' },
   recraft: { name: 'Recraft', group: 'course', secret: 'API key' },

@@ -47,6 +47,21 @@ test('payments are checked at Stripe before a course is generated', async () => 
   assert.deepEqual(made, ['https://cei.ictraining.us/training/welder/']); const m = s.sent.find((x) => /Course ready/.test(x.msg.subject)); assert.equal(m.msg.attachments[0].name, 'a.zip');
 });
 
+test('website payments are checked without a Stripe key, using the order’s one-time code', async () => {
+  const asked = [], made = [], code = 'pi_good123_secret_abc123XYZ', down = { on: false };
+  const find = async (key, id, c) => { asked.push([key, id, c]); if (down.on) { const e = new Error('down'); e.kind = 'temp'; throw e; } if (c !== code) { const e = new Error('none'); e.kind = 'missing'; throw e; } return { status: 'succeeded', amount: 9900 }; };
+  const s = await setup({ payments: { find }, courses: { generate: async (j) => { made.push(j.link); return [{ kind: 'SCORM package', name: 'a.zip', type: 'application/zip', size: 10 }]; } } });
+  await withSender(s); await s.api('PATCH', '/settings', { autoCourse: { on: true } });
+  const buy = (pi, payCode, slug) => s.call('POST', '/api/public/sale', { items: [{ name: slug, slug, price: 99, seats: 1 }], paymentIntent: pi, payCode, email: 'a@x.co' });
+  down.on = true; await buy('pi_good123', code, 'welder');
+  const get = async (slug) => (await s.api('GET', '/r/sales')).rows.find((r) => r.slug === slug);
+  assert.equal((await get('welder')).verified, null, 'Stripe being down decides nothing'); assert.ok(!JSON.stringify(await get('welder')).includes('payCode'), 'the code is never sent out');
+  down.on = false; s.forward(11 * 6e4); await s.tick(); assert.equal((await get('welder')).verified, true); assert.equal((await s.store.all('sales', { slug: 'welder' }))[0].payCode, '', 'the code is deleted once used');
+  assert.match(asked[0][0], /^pk_/); assert.equal(asked[0][2], code); assert.deepEqual(made, ['https://cei.ictraining.us/training/welder/']);
+  await buy('pi_fake1234', 'pi_fake1234_secret_wrong99', 'pilot'); assert.equal((await get('pilot')).verified, false);
+  const n = asked.length; await buy('pi_other123', code, 'nurse'); assert.equal((await get('nurse')).verified, null); assert.equal(asked.length, n, 'a code of another payment is ignored'); assert.equal(made.length, 1);
+});
+
 test('a failed course emails the error', async () => {
   const s = await setup({ courses: { generate: async () => { throw new Error('OpenAI quota'); } } }); await withSender(s); await s.api('POST', '/r/courses', { name: 'Welder', minutes: 30 });
   assert.equal((await s.api('GET', '/r/courses')).rows[0].status, 'failed'); assert.match(s.sent.find((x) => /Course failed/.test(x.msg.subject)).msg.text, /OpenAI quota/);

@@ -37,6 +37,7 @@ export function resources(ctx, mail) {
         const seats = int(d.seats, 1, 100000, 1), price = num(d.price, 0, 1e6, 0);
         return { date: toDate(d.date) || ctx.now().toISOString(), course: need(oneLine(d.course, 200), 'Course name is required.'), slug: oneLine(d.slug, 120), courseId: oneLine(d.courseId, 40), price, seats, total: d.total === undefined || d.total === '' ? Math.round(price * seats * 100) / 100 : num(d.total, 0, 1e8, 0), email: emailOf(d.email), ...nameParts(d), phone: oneLine(d.phone, 40), company: oneLine(d.company, 160), orderRef: oneLine(d.orderRef, 60), source: old?.source || 'manual', verified: old?.verified ?? null };
       },
+      view: ({ payCode, ...r }) => r, // the payment code stays inside the panel
       async after(r, old, actor, extra = {}) { if (old) return; await touchCustomer({ ...r, ...extra.person }, r); await mail.converted(r.email); },
       importable: true
     },

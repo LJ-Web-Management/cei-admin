@@ -7,7 +7,7 @@ import { resources } from './resources.js';
 import { batches, cleanLinks, BATCH_RESOURCES } from './batches.js';
 import { aiWriter } from './ai.js';
 import { apiGuide } from './guide.js';
-import { SETTINGS, TEMPLATES, HEROES, POPUPS, NOTIFICATIONS, DEFAULT_RECIPIENT, PROVIDERS, SLOTS, LINKHUB_SITES, LINKHUB_REPO, NETWORKS } from './defaults.js';
+import { SETTINGS, STRIPE_PUBLIC_KEY, TEMPLATES, HEROES, POPUPS, NOTIFICATIONS, DEFAULT_RECIPIENT, PROVIDERS, SLOTS, LINKHUB_SITES, LINKHUB_REPO, NETWORKS } from './defaults.js';
 import { popupActive } from '../web/site/schedule.js';
 
 // Which section each setting belongs to. Anything else is for admins only.
@@ -78,10 +78,11 @@ export async function createApp(adapters) {
     const person = { email: cleanEmail(b.email), first: strip(b.first || n.first, 80), last: strip(b.last || n.last, 80), phone: strip(b.phone, 40), company: strip(b.company, 160), address: strip(b.address, 200), city: strip(b.city, 80), state: strip(b.state, 40), zip: strip(b.zip, 20) };
     if (!isEmail(person.email)) fail(422, 'A valid email is required.');
     const pay = /^pi_[A-Za-z0-9]{6,80}$/.test(b.paymentIntent || '') ? b.paymentIntent : '', made = [];
+    const code = pay && /^pi_[A-Za-z0-9]+_secret_[A-Za-z0-9]{6,120}$/.test(b.payCode || '') && b.payCode.startsWith(`${pay}_secret_`) ? await ctx.vault.seal(b.payCode) : '';
     for (const it of items) {
       const slug = oneLine(it.slug, 120).replace(/[^\w-]/g, ''), ref = pay || oneLine(b.orderRef, 60), dedupe = ref ? `${ref}:${slug || oneLine(it.course || it.name, 120)}` : '';
       if (dedupe && await store.one('sales', { dedupe })) continue; // the site retries when a request fails
-      const row = await res.create('sales', { date: source === 'website' ? undefined : it.date || b.date, course: it.course || it.name, slug, courseId: it.courseId || it.id, price: it.price, seats: it.seats, total: it.total, ...person, orderRef: b.orderRef }, { username: source }, { set: { source, verified, paymentIntent: pay, dedupe, coupon: oneLine(b.coupon, 60) }, person });
+      const row = await res.create('sales', { date: source === 'website' ? undefined : it.date || b.date, course: it.course || it.name, slug, courseId: it.courseId || it.id, price: it.price, seats: it.seats, total: it.total, ...person, orderRef: b.orderRef }, { username: source }, { set: { source, verified, paymentIntent: pay, payCode: code, dedupe, coupon: oneLine(b.coupon, 60) }, person });
       made.push(row);
     }
     if (made.length) {
@@ -91,24 +92,24 @@ export async function createApp(adapters) {
     }
     return made;
   }
-  // The browser reports the sale, and anyone can send a web request, so the payment is looked up at Stripe.
+  // The browser reports the sale, and anyone can send a web request, so the payment is looked up at Stripe:
+  // with the order's one-time code and the public key, or with a restricted key if one is saved and there is no code.
   let verifying = false;
   async function verifySales() {
     if (verifying) return; verifying = true;
     try {
       const k = (await store.all('keys', { provider: 'stripe' })).find((x) => x.status !== 'off'), open = (await store.all('sales', { verified: null, source: 'website' })).filter((s) => s.paymentIntent && (s.checks || 0) < 6 && (!s.nextCheck || s.nextCheck <= +ctx.now()));
       if (!open.length) return; const st = await ctx.settings();
-      if (!k || !ctx.payments) { for (const s of open.filter((x) => !x.auto)) { await store.update('sales', s.id, { auto: true }); await autoCourse(s, st); } return; }
-      const secretKey = await ctx.vault.open(k.secret);
       for (const pi of new Set(open.map((s) => s.paymentIntent))) {
-        const group = open.filter((s) => s.paymentIntent === pi), all = await store.all('sales', { paymentIntent: pi });
+        const group = open.filter((s) => s.paymentIntent === pi), all = await store.all('sales', { paymentIntent: pi }), sealed = group.find((s) => s.payCode)?.payCode;
+        if (!ctx.payments || (!sealed && !k)) { for (const s of group.filter((x) => !x.auto)) { await store.update('sales', s.id, { auto: true }); await autoCourse(s, st); } continue; }
         try {
-          const p = await ctx.payments.find(secretKey, pi), sum = all.reduce((n, s) => n + s.total, 0), ok = p.status === 'succeeded' && p.amount >= Math.round(sum * 100) - 2 * all.length;
-          for (const s of group) if (ok || p.status !== 'processing') { const r = await store.update('sales', s.id, { verified: ok, checkNote: ok ? '' : `Stripe says ${p.status}, $${(p.amount / 100).toFixed(2)}` }); if (ok) await autoCourse(r, st); }
-          if (k.status === 'failing') await store.update('keys', k.id, { status: 'ok', lastError: '' });
+          const p = sealed ? await ctx.payments.find(STRIPE_PUBLIC_KEY, pi, await ctx.vault.open(sealed)) : await ctx.payments.find(await ctx.vault.open(k.secret), pi), sum = all.reduce((n, s) => n + s.total, 0), ok = p.status === 'succeeded' && p.amount >= Math.round(sum * 100) - 2 * all.length;
+          for (const s of group) if (ok || p.status !== 'processing') { const r = await store.update('sales', s.id, { verified: ok, payCode: '', checkNote: ok ? '' : `Stripe says ${p.status}, $${(p.amount / 100).toFixed(2)}` }); if (ok) await autoCourse(r, st); }
+          if (!sealed && k.status === 'failing') await store.update('keys', k.id, { status: 'ok', lastError: '' });
         } catch (e) {
-          for (const s of group) await store.update('sales', s.id, e.kind === 'missing' ? { verified: false, checkNote: 'Stripe has no such payment' } : { checks: (s.checks || 0) + 1, nextCheck: +ctx.now() + 10 * 6e4 });
-          if (e.kind === 'auth') await store.update('keys', k.id, { status: 'failing', lastError: oneLine(e.message, 300) });
+          for (const s of group) await store.update('sales', s.id, e.kind === 'missing' ? { verified: false, payCode: '', checkNote: 'Stripe has no such payment' } : { checks: (s.checks || 0) + 1, nextCheck: +ctx.now() + 10 * 6e4 });
+          if (!sealed && e.kind === 'auth') await store.update('keys', k.id, { status: 'failing', lastError: oneLine(e.message, 300) });
         }
       }
     } finally { verifying = false; }
