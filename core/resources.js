@@ -18,6 +18,11 @@ const listOf = (d, old) => oneOf(old?.list || d.list, ['newsletter', 'cold']);
 const pathRule = (v) => oneLine(v, 200);
 const nameParts = (d) => { const n = d.first || d.last ? { first: oneLine(d.first, 80), last: oneLine(d.last, 80) } : splitName(d.name); return { first: n.first, last: n.last }; };
 
+// A service account key file, or the list of Google accounts the Search Console dashboard uses (its GSC_ACCOUNTS secret).
+function checkGoogleKey(text) {
+  let list; try { list = [JSON.parse(text)].flat(); } catch { fail(422, 'Paste everything in the key file, from the first { to the last }.'); }
+  if (!list.length || !list.every((c) => (c?.type === 'service_account' && c.client_email && c.private_key) || (c?.refresh_token && c.client_id && c.client_secret))) fail(422, 'This is not a Google service account key. It should contain "type": "service_account", client_email and private_key.');
+}
 export function resources(ctx, mail) {
   const { store } = ctx;
   const image = (v) => { v = String(v || '').trim(); if (/^\/uploads\/[\w.-]+$/.test(v)) return v; if (ctx.demo && /^data:image\/(png|jpeg|webp|gif);base64,/.test(v)) return v; return safeUrl(v); };
@@ -159,7 +164,8 @@ export function resources(ctx, mail) {
         const out = { provider, label: oneLine(d.label, 80) || p.name, config, priority: int(d.priority, 1, 99, 1), status: d.status === 'off' ? 'off' : old?.status === 'off' ? 'ok' : old?.status || 'ok' };
         const secret = typeof d.newSecret === 'string' ? d.newSecret.trim() : '';
         if (!old && !secret) fail(422, `Paste the ${p.secret.toLowerCase()}.`);
-        if (secret) { if (secret.length > 8000) fail(422, 'That key is too long.'); Object.assign(out, { secret: await ctx.vault.seal(secret), rotatedAt: ctx.now().toISOString(), status: d.status === 'off' ? 'off' : 'ok', lastError: '', retryAt: null }); }
+        if (secret && provider === 'google_search' && !ctx.demo) checkGoogleKey(secret);
+        if (secret) { if (secret.length > (provider === 'google_search' ? 40000 : 8000)) fail(422, 'That key is too long.'); Object.assign(out, { secret: await ctx.vault.seal(secret), rotatedAt: ctx.now().toISOString(), status: d.status === 'off' ? 'off' : 'ok', lastError: '', retryAt: null }); }
         return out;
       },
       async beforeRemove(r) { const s = (await store.all('senders')).filter((x) => x.keyIds?.includes(r.id) || x.imap?.keyId === r.id); for (const x of s) await store.update('senders', x.id, { keyIds: (x.keyIds || []).filter((k) => k !== r.id), ...(x.imap?.keyId === r.id ? { imap: { ...x.imap, on: false, keyId: '' } } : {}) }); }

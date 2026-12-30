@@ -34,6 +34,15 @@ One EC2 server is enough. The database is a file on its disk, so run one copy on
 
 10. **Turn on automatic updates**, described below.
 
+## Search Console
+
+The Search Console page shows Google's numbers for cei.ictraining.us only, and updates itself every day.
+
+1. In **API keys**, press **Add** under Google Search Console and paste the whole JSON key file of the Google service account. The key the Search Console dashboard uses works, and so does its whole `GSC_ACCOUNTS` value.
+2. Open **Search Console** in the panel. The first update takes a minute or two.
+
+The account needs access in Search Console to `cei.ictraining.us` or to the whole `ictraining.us` domain. With the domain, only pages on cei.ictraining.us are counted. For visits from ChatGPT and other assistants, it also needs to be a Viewer in Google Analytics.
+
 ## Updating
 
 Run this once on the server, inside `cei-admin`. From then on, everything merged into `main` goes live by itself, usually within 10 to 15 minutes.

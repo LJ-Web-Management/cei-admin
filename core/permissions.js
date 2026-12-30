@@ -2,7 +2,7 @@
 import { fail } from './util.js';
 
 export const SECTIONS = {
-  sales: 'Sales dashboard', customers: 'Customers', popups: 'Popups', hero: 'Homepage hero',
+  sales: 'Sales dashboard', customers: 'Customers', search: 'Search Console', popups: 'Popups', hero: 'Homepage hero',
   newsletter: 'Newsletter', cold: 'Cold emailing', contact: 'Contact us', templates: 'Templates',
   courses: 'Course builder', linkhub: 'Linkhub', emails: 'Sending emails', notifications: 'Notifications',
   apikeys: 'API keys', changes: 'AI changes', users: 'Users'

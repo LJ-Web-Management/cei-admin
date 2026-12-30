@@ -10,7 +10,7 @@
   "scripts": {
     "start": "node server/index.js",
     "dev": "node --watch server/index.js",
-    "test": "node --test test/*.test.js && TEST_STORE=sqlite node --test test/app.test.js",
+    "test": "node --test test/*.test.js && TEST_STORE=sqlite node --test test/app.test.js test/search.test.js",
     "demo:build": "node scripts/build-demo.mjs",
     "demo": "node scripts/build-demo.mjs && node scripts/serve-demo.mjs",
     "studio:sync": "node scripts/sync-studio.mjs"
