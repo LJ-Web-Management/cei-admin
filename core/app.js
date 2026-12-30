@@ -7,7 +7,7 @@ import { resources } from './resources.js';
 import { batches, cleanLinks, BATCH_RESOURCES } from './batches.js';
 import { aiWriter } from './ai.js';
 import { apiGuide } from './guide.js';
-import { SETTINGS, STRIPE_PUBLIC_KEY, TEMPLATES, HEROES, POPUPS, NOTIFICATIONS, DEFAULT_RECIPIENT, PROVIDERS, SLOTS, LINKHUB_SITES, LINKHUB_REPO, NETWORKS } from './defaults.js';
+import { DISCOUNT_LINE, SETTINGS, STRIPE_PUBLIC_KEY, TEMPLATES, HEROES, POPUPS, NOTIFICATIONS, DEFAULT_RECIPIENT, PROVIDERS, SLOTS, LINKHUB_SITES, LINKHUB_REPO, NETWORKS } from './defaults.js';
 import { popupActive } from '../web/site/schedule.js';
 
 // Which section each setting belongs to. Anything else is for admins only.
@@ -165,22 +165,24 @@ export async function createApp(adapters) {
     'GET /site': async () => {
       const st = await ctx.settings(), soon = new Date(+ctx.now() + 6e5);
       const popups = (await store.all('popups', { enabled: true }, { sort: 'order' })).filter((p) => popupActive(p, ctx.now()) || popupActive(p, soon));
-      return { popups: popups.map(({ by, updated, created, name, ...p }) => ({ ...p, message: undefined, html: messageToHtml(p.message).replace(/color:#0b56b8/g, 'color:inherit'), image: publicImage(p.image, st.adminUrl) })), hero: { timeZone: st.heroTimeZone, headline: st.heroHeadline, subhead: st.heroSubhead, list: (await store.all('heroes', { enabled: true }, { sort: 'order' })).map(({ by, updated, created, order, name, ...h }) => ({ ...h, image: publicImage(h.image, st.adminUrl) })) } };
+      return { popups: popups.map(({ by, updated, created, name, discountCode, discountOffer, ...p }) => ({ ...p, message: undefined, html: messageToHtml(p.message).replace(/color:#0b56b8/g, 'color:inherit'), image: publicImage(p.image, st.adminUrl) })), hero: { timeZone: st.heroTimeZone, headline: st.heroHeadline, subhead: st.heroSubhead, list: (await store.all('heroes', { enabled: true }, { sort: 'order' })).map(({ by, updated, created, order, name, ...h }) => ({ ...h, image: publicImage(h.image, st.adminUrl) })) } };
     },
     'POST /subscribe': async (req) => {
       const b = req.body || {}; limit(`form:${req.ip}`, 10, 10); if (b.website) return { ok: true };
       const email = cleanEmail(b.email); if (!isEmail(email)) fail(422, 'Enter a valid email address.');
       const n = b.first ? { first: b.first, last: b.last } : splitName(b.name), p = { first: strip(n.first, 80), last: strip(n.last, 80) };
-      let tags = []; if (b.popup) tags = (await store.get('popups', String(b.popup)))?.signupTags || [];
+      const popup = b.popup ? await store.get('popups', String(b.popup)) : null, tags = popup?.signupTags || [];
+      // The code is only told to people who sign up, and only while the popup is on. The answer is the same for people already on the list, so it gives nothing away about them.
+      const gift = popup?.enabled && popup.signup && popup.discountCode && popupActive(popup, ctx.now()) ? { code: popup.discountCode, offer: popup.discountOffer || '' } : {};
       const sup = await store.get('suppressions', email);
       if (sup && !['bounced', 'complained'].includes(sup.reason)) await store.update('suppressions', email, { scope: 'cold' }); // signing up again is a fresh yes to the newsletter only
       const old = await store.one('contacts', { list: 'newsletter', email });
-      if (old?.status === 'active') { if (tags.length) await store.update('contacts', old.id, { tags: tagList([...(old.tags || []), ...tags]) }); return { ok: true }; }
+      if (old?.status === 'active') { if (tags.length) await store.update('contacts', old.id, { tags: tagList([...(old.tags || []), ...tags]) }); return { ok: true, ...gift }; }
       limit(`mail:${email}`, 3, 60);
       const c = old ? await store.update('contacts', old.id, { ...(p.first ? p : {}), status: 'active', tags: tagList([...(old.tags || []), ...tags]), resubscribedAt: ctx.now().toISOString() }) : await res.create('contacts', { list: 'newsletter', email, ...p, tags }, { username: 'website' }, { set: { source: b.popup ? 'popup' : 'website' } });
-      await mail.automated('newsletter-subscribe', email, contactVars(c, { unsubscribe_url: await mail.unsubUrl(c.token) }));
+      await mail.automated('newsletter-subscribe', email, contactVars(c, { unsubscribe_url: await mail.unsubUrl(c.token), discount_code: gift.code, discount_offer: gift.offer }), gift.code ? { ensure: ['discount_code', DISCOUNT_LINE] } : {});
       await mail.notify('new_subscriber', { subject: `New subscriber: ${email}`, message: `**${email}** signed up for the newsletter.`, link: '#/newsletter' });
-      return { ok: true };
+      return { ok: true, ...gift };
     },
     'POST /unsubscribe': async (req) => { limit(`form:${req.ip}`, 10, 10); if (req.body?.website) return { ok: true }; const email = cleanEmail(req.body?.email); if (!isEmail(email)) fail(422, 'Enter a valid email address.'); await mail.unsubscribe(email); return { ok: true }; },
     'POST /contact': async (req) => {
@@ -292,7 +294,7 @@ export async function createApp(adapters) {
   on('PATCH /inbox/:id', async (q, { id }) => { const m = await store.get('inbox', id) || fail(404, 'That reply no longer exists.'); need(q.user, m.list); return store.update('inbox', id, { status: ['new', 'done', 'answered'].includes(q.body?.status) ? q.body.status : 'done' }); });
 
   // Email previews, tests, log
-  const SAMPLE = { first_name: 'Jordan', last_name: 'Lee', full_name: 'Jordan Lee', name: 'Jordan', email: 'jordan@example.com', company: 'Example Co', phone: '555-0100', city: 'Austin', state: 'TX', tags: 'welding', subject: 'Course question', reply: 'Thanks for asking. The welder training takes about four hours, and you can start today.', original_message: 'How long is the welder training?', unsubscribe_url: 'https://example.com/unsubscribe' };
+  const SAMPLE = { first_name: 'Jordan', last_name: 'Lee', full_name: 'Jordan Lee', name: 'Jordan', email: 'jordan@example.com', company: 'Example Co', phone: '555-0100', city: 'Austin', state: 'TX', tags: 'welding', subject: 'Course question', reply: 'Thanks for asking. The welder training takes about four hours, and you can start today.', original_message: 'How long is the welder training?', unsubscribe_url: 'https://example.com/unsubscribe', discount_code: 'WELCOME10', discount_offer: '10% off your first course' };
   on('POST /preview', async (q) => {
     const b = q.body || {}, st = await ctx.settings(), marketing = !!LISTS[b.list], vars = b.empty ? { email: 'someone@example.com', unsubscribe_url: SAMPLE.unsubscribe_url, reply: SAMPLE.reply } : SAMPLE;
     return renderEmail({ subject: b.subject, message: b.message, html: b.html, preheader: b.preheader, style: b.style }, vars, { brand: await mail.brand(), footer: marketing ? [st.footerText && esc(st.footerText), esc(st.brandName), esc(st.postalAddress), '<a href="#" style="color:#566074">Unsubscribe</a>'].filter(Boolean).join('<br>') : '' });

@@ -4,7 +4,7 @@ import { paintHero } from './hero.js';
 import { openPopup } from './popup.js';
 const API = new URL('../api/public/', import.meta.url).href, KEY = 'cei-popups';
 const read = (s) => { try { return JSON.parse(s.getItem(KEY)) || {}; } catch { return {}; } }, write = (s, v) => { try { s.setItem(KEY, JSON.stringify(v)); } catch { /* private window */ } };
-async function subscribe(body) { const r = await fetch(API + 'subscribe', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }), j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'That did not work. Try again.'); }
+async function subscribe(body) { const r = await fetch(API + 'subscribe', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }), j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'That did not work. Try again.'); return j; }
 function hero(h) {
   const root = document.querySelector('[data-hero]'); if (!root || !h) return; let shown;
   const text = (sel, v) => { const e = root.querySelector(sel); if (!e) return; e.dataset.first ??= e.innerHTML; if (v) e.textContent = v; else e.innerHTML = e.dataset.first; };
